@@ -86,6 +86,24 @@ describe('game controls', () => {
 		expect(savedGame().guesses).toEqual([]);
 	});
 
+	it('keeps statistics closed after a player opens and dismisses them right after winning', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			render(Page);
+			imports[0].resolve(solution);
+			await typeRow(solution);
+			await pressEnter();
+			await vi.advanceTimersByTimeAsync(0);
+			await fireEvent.click(screen.getByRole('button', { name: 'Voir mes statistiques' }));
+			await fireEvent.click(screen.getByLabelText('Fermer'));
+			expect(screen.queryByRole('dialog')).toBeNull();
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(screen.queryByRole('dialog')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('shares the restored result as tiles without the answer', async () => {
 		const share = vi.fn();
 		vi.stubGlobal('navigator', { share });

@@ -35,6 +35,7 @@
 	let showConfetti = $state(false);
 	let countdown = $state('');
 	let toastTimeout: ReturnType<typeof setTimeout> | undefined;
+	let statsTimeout: ReturnType<typeof setTimeout> | undefined;
 	let countdownInterval: ReturnType<typeof setInterval> | undefined;
 	// True while Enter waits for the valid-guesses list. handleKey ignores every
 	// key until the guess on the row has been checked.
@@ -88,6 +89,11 @@
 		toastTimeout = setTimeout(() => {
 			toastVisible = false;
 		}, duration);
+	}
+
+	function openStats() {
+		clearTimeout(statsTimeout);
+		showStats = true;
 	}
 
 	function formatDateFR(date: Date): string {
@@ -211,7 +217,7 @@
 			if (won) triggerConfetti();
 			haptic(won ? [40, 50, 40, 50, 80] : [100, 50, 100]);
 		}, animDelay);
-		setTimeout(() => {
+		statsTimeout = setTimeout(() => {
 			if (!showRules && gameState.solution === solution && gameState.gameStatus !== 'playing')
 				showStats = true;
 		}, animDelay + 2000);
@@ -301,6 +307,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(statsTimeout);
 		if (countdownInterval) clearInterval(countdownInterval);
 		if (toastTimeout) clearTimeout(toastTimeout);
 	});
@@ -342,7 +349,7 @@
 	style:--reveal-stagger="{revealStagger}ms"
 	style:--reveal-duration="{revealDuration}ms"
 >
-	<Header onShowRules={() => (showRules = true)} onShowStats={() => (showStats = true)} />
+	<Header onShowRules={() => (showRules = true)} onShowStats={openStats} />
 	<main>
 		<div class="board-container">
 			<div class="meta">
@@ -379,7 +386,7 @@
 					{/if}
 				</strong>
 				<span>Prochain mot dans {countdown}</span>
-				<button class="share-btn" onclick={() => (showStats = true)}>Voir mes statistiques</button>
+				<button class="share-btn" onclick={openStats}>Voir mes statistiques</button>
 				<button class="share-link" onclick={shareResult}>Partager mon résultat</button>
 			</div>
 		{/if}
