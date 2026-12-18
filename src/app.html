@@ -7,17 +7,25 @@
 		<meta name="color-scheme" content="light dark" />
 		<style>
 			:root {
-				background: light-dark(#f6f8ff, #0e1321);
+				color-scheme: light;
+				--canvas: #f6f8ff;
+				background: var(--canvas);
+			}
+			:root[data-theme='dark'],
+			:root.system-dark:not([data-theme]) {
+				color-scheme: dark;
+				--canvas: #0e1321;
 			}
 		</style>
 		<script>
 			// Apply the saved choice before the client app loads.
+			const root = document.documentElement;
+			root.classList.toggle('system-dark', matchMedia('(prefers-color-scheme: dark)').matches);
 			try {
 				const theme = localStorage.getItem('sutom-theme');
-				if (theme === 'light' || theme === 'dark')
-					document.documentElement.style.colorScheme = theme;
+				if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
 			} catch {
-				// The browser's color scheme still works without storage.
+				// Keep the system theme.
 			}
 		</script>
 		<link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />

@@ -89,23 +89,24 @@
 	[data-state='initial'],
 	[data-state='correct'] {
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 		box-shadow: none;
 	}
 	[data-state='misplaced'] {
-		background: var(--near);
-		color: #24202a;
+		background: var(--misplaced);
+		color: var(--on-misplaced);
 		border-radius: 50%;
 	}
 	[data-state='absent'] {
-		background: var(--gone);
+		background: var(--absent);
 		color: var(--muted);
 	}
 	[data-state='tbd'] {
 		animation: press-letter 0.14s ease-out;
 	}
 	.animate {
-		animation: settle 0.23s ease-out calc(var(--index) * 45ms) backwards;
+		animation: settle var(--reveal-duration) ease-out calc(var(--index) * var(--reveal-stagger))
+			backwards;
 	}
 	@keyframes press-letter {
 		from {

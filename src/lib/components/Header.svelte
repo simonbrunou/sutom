@@ -12,21 +12,30 @@
 	let dark = $state(false);
 	const label = $derived(dark ? 'Passer au thème clair' : 'Passer au thème sombre');
 
+	let themeColor = $state('');
+	function syncTheme() {
+		const root = document.documentElement;
+		dark = root.dataset.theme
+			? root.dataset.theme === 'dark'
+			: root.classList.contains('system-dark');
+		themeColor = getComputedStyle(root).getPropertyValue('--canvas').trim();
+	}
+
 	onMount(() => {
 		const system = window.matchMedia?.('(prefers-color-scheme: dark)');
-		function syncTheme() {
-			const choice = document.documentElement.style.colorScheme;
-			dark = choice ? choice === 'dark' : (system?.matches ?? false);
+		function syncSystem() {
+			document.documentElement.classList.toggle('system-dark', system?.matches ?? false);
+			syncTheme();
 		}
-		syncTheme();
-		system?.addEventListener('change', syncTheme);
-		return () => system?.removeEventListener('change', syncTheme);
+		syncSystem();
+		system?.addEventListener('change', syncSystem);
+		return () => system?.removeEventListener('change', syncSystem);
 	});
 
 	function toggleTheme() {
-		dark = !dark;
-		const theme = dark ? 'dark' : 'light';
-		document.documentElement.style.colorScheme = theme;
+		const theme = dark ? 'light' : 'dark';
+		document.documentElement.dataset.theme = theme;
+		syncTheme();
 		try {
 			localStorage.setItem('sutom-theme', theme);
 		} catch {
@@ -36,7 +45,7 @@
 </script>
 
 <svelte:head>
-	<meta name="theme-color" content={dark ? '#0e1321' : '#f6f8ff'} />
+	<meta name="theme-color" content={themeColor} />
 </svelte:head>
 
 <header>
@@ -50,7 +59,7 @@
 					d="M35 1H46V20.6C46 24.5 47.7 27 52.1 27S58.2 24.5 58.2 20.6V1H69V21C69 31 62.5 36.3 52 36.3S35 31 35 21Z"
 				/>
 				<path d="M71 1H103V10.5H92.5V35.5H81.5V10.5H71Z" />
-				<circle cx="120.5" cy="18.2" r="18.2" fill="var(--near)" />
+				<circle cx="120.5" cy="18.2" r="18.2" fill="var(--misplaced)" />
 				<circle cx="120.5" cy="18.2" r="7.5" fill="var(--canvas)" />
 				<path
 					d="M141 35.5V1H155L162 20.2L169 1H183V35.5H172.6V16.8L165.3 35.5H158.7L151.4 16.8V35.5Z"
@@ -123,7 +132,7 @@
 		color: var(--tool-text);
 	}
 	.theme-toggle {
-		color: light-dark(var(--tool-text), var(--near));
+		color: var(--theme-icon);
 	}
 	button svg {
 		width: 23px;

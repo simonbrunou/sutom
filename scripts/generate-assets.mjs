@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Resolve Playwright from the developer's environment, outside the app bundle.
+// The asset generator needs Playwright in node_modules or on NODE_PATH.
 const { chromium } = createRequire(import.meta.url)('playwright');
 const asset = (name) => fileURLToPath(new URL('../static/' + name, import.meta.url));
 const favicon = readFileSync(asset('favicon.svg'), 'utf8');

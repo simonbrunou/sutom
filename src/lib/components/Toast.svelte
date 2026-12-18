@@ -17,7 +17,7 @@
 	aria-atomic="true"
 	data-testid="toast"
 >
-	<span class="toast-text">{visible && message ? message : ''}</span>
+	{visible && message ? message : ''}
 </div>
 
 <style>
@@ -48,14 +48,14 @@
 	}
 	.toast-success {
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 	}
 	.toast-error {
 		background: var(--error);
 		color: var(--paper);
 	}
 	.toast-info {
-		background: var(--near);
-		color: #24202a;
+		background: var(--misplaced);
+		color: var(--on-misplaced);
 	}
 </style>

@@ -54,7 +54,7 @@
 						'key',
 						getStateClass(key),
 						{
-							'key-wide': key === 'ENTER' || key === 'BACK' || key === '.',
+							'key-wide': key === 'ENTER' || key === 'BACK',
 							'key-enter': key === 'ENTER'
 						}
 					]}
@@ -97,26 +97,27 @@
 			0 2px var(--key-edge),
 			0 0 0 1px var(--key-border);
 	}
-	.key-wide {
+	.key-wide,
+	[data-key='.'] {
 		font-size: clamp(1.25rem, 3dvh, 1.56rem);
 	}
-	.key-wide:not([data-key='.']) {
+	.key-wide {
 		flex: 1.55;
 	}
 	.key-enter,
 	.key-correct {
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 		box-shadow: 0 2px #1330b9;
 	}
 	.key-misplaced {
-		background: var(--near);
-		color: #24202a;
+		background: var(--misplaced);
+		color: var(--on-misplaced);
 		border-radius: 999px;
 		box-shadow: 0 2px #d79506;
 	}
 	.key-absent {
-		background: var(--gone);
+		background: var(--absent);
 		color: var(--muted);
 	}
 	.key:active {

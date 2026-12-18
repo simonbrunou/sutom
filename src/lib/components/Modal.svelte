@@ -160,7 +160,7 @@
 	}
 
 	.modal-close:hover {
-		background: var(--gone);
+		background: var(--absent);
 		color: var(--ink);
 	}
 

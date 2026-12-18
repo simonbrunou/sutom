@@ -24,6 +24,8 @@
 	// localStorage is absent (prerender), then reads the real values on the client.
 	let stats = $state(loadStats());
 	let shakeRow = $state(-1);
+	const revealStagger = 45;
+	const revealDuration = 230;
 	let revealRow = $state(-1);
 	let toastMessage = $state('');
 	let toastVisible = $state(false);
@@ -63,7 +65,7 @@
 		left: Math.random() * 100,
 		delay: Math.random() * 0.6,
 		duration: 2.2 + Math.random() * 1.6,
-		color: ['var(--accent)', 'var(--highlight)', 'var(--near)'][i % 3],
+		color: ['var(--accent)', 'var(--highlight)', 'var(--misplaced)'][i % 3],
 		size: 6 + Math.floor(Math.random() * 6),
 		rotate: Math.floor(Math.random() * 360)
 	}));
@@ -184,7 +186,7 @@
 		}
 		revealRow = currentRowIndex;
 		gameState = submitGuess(gameState);
-		const animDelay = (solution.length - 1) * 45 + 230;
+		const animDelay = (solution.length - 1) * revealStagger + revealDuration;
 
 		if (gameState.gameStatus === 'playing') {
 			haptic(15);
@@ -334,7 +336,12 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="game-container" style:--letters={gameState.solution.length}>
+<div
+	class="game-container"
+	style:--letters={gameState.solution.length}
+	style:--reveal-stagger="{revealStagger}ms"
+	style:--reveal-duration="{revealDuration}ms"
+>
 	<Header onShowRules={() => (showRules = true)} onShowStats={() => (showStats = true)} />
 	<main>
 		<div class="board-container">
@@ -364,9 +371,16 @@
 			<Keyboard {keyStates} onKey={handleKey} />
 		{:else}
 			<div class="end">
-				<strong>Le mot du jour était {gameState.solution}</strong>
+				<strong>
+					{#if gameState.gameStatus === 'won'}
+						{gameState.solution} en {currentRowIndex} essai{currentRowIndex > 1 ? 's' : ''}
+					{:else}
+						Le mot du jour était {gameState.solution}
+					{/if}
+				</strong>
 				<span>Prochain mot dans {countdown}</span>
-				<button class="share-btn" onclick={shareResult}>Partager mon résultat</button>
+				<button class="share-btn" onclick={() => (showStats = true)}>Voir mes statistiques</button>
+				<button class="share-link" onclick={shareResult}>Partager mon résultat</button>
 			</div>
 		{/if}
 	</main>
@@ -410,6 +424,7 @@
 			<p>
 				Les lettres bien placées servent d’indices à l’essai suivant. Retapez-les, sauf la première.
 			</p>
+			<p>Le point sert de repère temporaire. Effacez-le avant de valider.</p>
 			<p class="rules-note">Un nouveau mot vous attend chaque jour à minuit.</p>
 		</div>
 	</Modal>
@@ -467,21 +482,21 @@
 
 			<div class="lifetime">
 				<div class="lifetime-stats">
-					<div class="lstat">
-						<span class="lstat-value">{stats.played}</span>
-						<span class="lstat-label">Parties</span>
+					<div class="lifetime-stat">
+						<span class="lifetime-stat-value">{stats.played}</span>
+						<span class="lifetime-stat-label">Parties</span>
 					</div>
-					<div class="lstat">
-						<span class="lstat-value">{winPercent(stats)}</span>
-						<span class="lstat-label">% vict.</span>
+					<div class="lifetime-stat">
+						<span class="lifetime-stat-value">{winPercent(stats)}</span>
+						<span class="lifetime-stat-label">% vict.</span>
 					</div>
-					<div class="lstat">
-						<span class="lstat-value">{stats.currentStreak}</span>
-						<span class="lstat-label">Série</span>
+					<div class="lifetime-stat">
+						<span class="lifetime-stat-value">{stats.currentStreak}</span>
+						<span class="lifetime-stat-label">Série</span>
 					</div>
-					<div class="lstat">
-						<span class="lstat-value">{stats.maxStreak}</span>
-						<span class="lstat-label">Record</span>
+					<div class="lifetime-stat">
+						<span class="lifetime-stat-value">{stats.maxStreak}</span>
+						<span class="lifetime-stat-label">Record</span>
 					</div>
 				</div>
 
@@ -594,13 +609,13 @@
 		height: 12px;
 		border-radius: 2px;
 		transform: skewX(-11deg);
-		background: light-dark(#cdd3e0, var(--line));
+		background: var(--progress);
 	}
 	.progress .done {
 		background: var(--highlight);
 	}
 	.progress .next {
-		background: var(--near);
+		background: var(--misplaced);
 	}
 	.end {
 		display: grid;
@@ -610,6 +625,13 @@
 		min-height: clamp(144px, 21dvh, 188px);
 		text-align: center;
 		font-variant-numeric: tabular-nums;
+	}
+	.share-link {
+		font-weight: 750;
+		color: var(--highlight);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		padding: 5px;
 	}
 	.end strong {
 		font-size: 1.25rem;
@@ -692,15 +714,15 @@
 	}
 	.correct {
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 	}
 	.misplaced {
-		background: var(--near);
-		color: #24202a;
+		background: var(--misplaced);
+		color: var(--on-misplaced);
 		border-radius: 50%;
 	}
 	.absent {
-		background: var(--gone);
+		background: var(--absent);
 		color: var(--muted);
 	}
 	.rules-note,
@@ -730,19 +752,19 @@
 		align-items: stretch;
 	}
 	.stat,
-	.lstat {
+	.lifetime-stat {
 		display: flex;
 		flex-direction: column;
 		flex: 1;
 		align-items: center;
 	}
 	.stat-value,
-	.lstat-value {
+	.lifetime-stat-value {
 		font-weight: 800;
 		font-size: 1.5rem;
 	}
 	.stat-label,
-	.lstat-label {
+	.lifetime-stat-label {
 		font-size: 0.84rem;
 		color: var(--muted);
 	}
@@ -752,14 +774,14 @@
 		flex: 1;
 	}
 	.result-pill {
-		background: var(--gone);
+		background: var(--absent);
 		border-radius: 8px;
 		padding: 4px 8px;
 		font-size: 0.875rem;
 	}
 	.result-win,
 	.dist-bar-today {
-		color: white;
+		color: var(--on-accent);
 		background: var(--accent);
 	}
 	.result-loss {
@@ -800,7 +822,7 @@
 		text-align: right;
 	}
 	.dist-bar:not(.dist-bar-today) {
-		background: var(--gone);
+		background: var(--absent);
 	}
 	.countdown {
 		display: flex;
@@ -824,6 +846,6 @@
 		min-height: 46px;
 		padding: 10px 24px;
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 	}
 </style>

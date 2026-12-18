@@ -5,7 +5,8 @@ import Header from './Header.svelte';
 
 describe('Header', () => {
 	afterEach(() => {
-		document.documentElement.style.removeProperty('color-scheme');
+		delete document.documentElement.dataset.theme;
+		document.documentElement.classList.remove('system-dark');
 		localStorage.removeItem('sutom-theme');
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
@@ -20,23 +21,23 @@ describe('Header', () => {
 		await tick();
 		expect(localStorage.getItem('sutom-theme')).toBeNull();
 		await fireEvent.click(screen.getByLabelText('Passer au thème clair'));
-		expect(document.documentElement.style.colorScheme).toBe('light');
+		expect(document.documentElement.dataset.theme).toBe('light');
 		expect(localStorage.getItem('sutom-theme')).toBe('light');
 		system.dispatchEvent(new Event('change'));
 		await tick();
 		await fireEvent.click(screen.getByLabelText('Passer au thème sombre'));
-		expect(document.documentElement.style.colorScheme).toBe('dark');
+		expect(document.documentElement.dataset.theme).toBe('dark');
 		expect(localStorage.getItem('sutom-theme')).toBe('dark');
 	});
 
 	it('applies the selected theme when storage writes fail', async () => {
-		document.documentElement.style.colorScheme = 'dark';
+		document.documentElement.dataset.theme = 'dark';
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new Error('unavailable');
 		});
 		render(Header, { props: { onShowRules: vi.fn(), onShowStats: vi.fn() } });
 		await fireEvent.click(screen.getByLabelText('Passer au thème clair'));
-		expect(document.documentElement.style.colorScheme).toBe('light');
+		expect(document.documentElement.dataset.theme).toBe('light');
 		expect(screen.getByLabelText('Passer au thème sombre')).toBeVisible();
 	});
 

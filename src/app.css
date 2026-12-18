@@ -1,26 +1,28 @@
 @import '@fontsource-variable/dm-sans';
 
 :root {
-	color-scheme: light dark;
-	--canvas: light-dark(#f6f8ff, #0e1321);
-	--ink: light-dark(#121e46, #f1f5ff);
-	--paper: light-dark(#fff, #1b253b);
-	--line: light-dark(#e1e5ee, #36435f);
-	--accent: light-dark(#204cff, #395ff3);
-	--highlight: light-dark(#204cff, #83a0ff);
-	--near: light-dark(#ffbf16, #ffca43);
-	--gone: light-dark(#dce4f6, #263147);
-	--muted: light-dark(#344469, #b6c2da);
-	--key: light-dark(#fff, #3a4965);
-	--key-edge: light-dark(#c5cee3, #070b15);
-	--key-border: light-dark(#e6eaf5, #ffffff0d);
-	--outline: light-dark(#b8c5df, #566988);
-	--hint: light-dark(#627290, #acbde2);
-	--blank: light-dark(#eaf0fc, #181f31);
-	--dot: light-dark(#c9d4eb, #35425e);
-	--tool: light-dark(#e6ecff, #222e49);
-	--tool-text: light-dark(#203a9d, #cddaff);
-	--error: light-dark(#b53042, #ff99aa);
+	--ink: #121e46;
+	--paper: #fff;
+	--line: #e1e5ee;
+	--accent: #204cff;
+	--highlight: #204cff;
+	--misplaced: #ffbf16;
+	--absent: #dce4f6;
+	--muted: #344469;
+	--key: #fff;
+	--key-edge: #c5cee3;
+	--key-border: #e6eaf5;
+	--outline: #b8c5df;
+	--hint: #627290;
+	--blank: #eaf0fc;
+	--dot: #c9d4eb;
+	--tool: #e6ecff;
+	--tool-text: #203a9d;
+	--error: #b53042;
+	--theme-icon: var(--tool-text);
+	--progress: #cdd3e0;
+	--on-accent: white;
+	--on-misplaced: #24202a;
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
 	font:
@@ -30,6 +32,30 @@
 	color: var(--ink);
 	background: var(--canvas);
 	-webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme='dark'],
+:root.system-dark:not([data-theme]) {
+	--ink: #f1f5ff;
+	--paper: #1b253b;
+	--line: #36435f;
+	--accent: #395ff3;
+	--highlight: #83a0ff;
+	--misplaced: #ffca43;
+	--absent: #263147;
+	--muted: #b6c2da;
+	--key: #3a4965;
+	--key-edge: #070b15;
+	--key-border: #ffffff0d;
+	--outline: #566988;
+	--hint: #acbde2;
+	--blank: #181f31;
+	--dot: #35425e;
+	--tool: #222e49;
+	--tool-text: #cddaff;
+	--error: #ff99aa;
+	--theme-icon: var(--misplaced);
+	--progress: var(--line);
 }
 
 *,
@@ -92,7 +118,7 @@ button:active {
 	white-space: nowrap;
 	border-radius: 999px;
 	background: var(--accent);
-	color: white;
+	color: var(--on-accent);
 	font-weight: 700;
 	font-size: 0.9rem;
 	text-decoration: none;

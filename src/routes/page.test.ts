@@ -67,7 +67,7 @@ beforeEach(() => {
 
 describe('game controls', () => {
 	afterEach(() => {
-		document.documentElement.style.removeProperty('color-scheme');
+		delete document.documentElement.dataset.theme;
 		vi.unstubAllGlobals();
 	});
 
