@@ -4,7 +4,22 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content="SUTOM - Jeu de mots français inspiré de Wordle" />
-		<meta name="theme-color" content="#0f0a1a" />
+		<meta name="color-scheme" content="light dark" />
+		<style>
+			:root {
+				background: light-dark(#f6f8ff, #0e1321);
+			}
+		</style>
+		<script>
+			// Apply the saved choice before the client app loads.
+			try {
+				const theme = localStorage.getItem('sutom-theme');
+				if (theme === 'light' || theme === 'dark')
+					document.documentElement.style.colorScheme = theme;
+			} catch {
+				// The browser's color scheme still works without storage.
+			}
+		</script>
 		<link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />
 		<link rel="icon" type="image/png" sizes="512x512" href="%sveltekit.assets%/favicon-512.png" />
 		<link rel="apple-touch-icon" sizes="180x180" href="%sveltekit.assets%/apple-touch-icon.png" />

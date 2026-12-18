@@ -1,43 +1,34 @@
 <script lang="ts">
 	import type { TileData } from '#lib/game.js';
 	import Tile from './Tile.svelte';
-
 	let {
 		tiles,
-		animate = false,
-		shake = false,
-		bounce = false,
-		initialLetter = '',
-		rowLabel = ''
+		active,
+		animate,
+		shake,
+		rowLabel
 	}: {
 		tiles: TileData[];
-		animate?: boolean;
-		shake?: boolean;
-		bounce?: boolean;
-		initialLetter?: string;
-		rowLabel?: string;
+		active: boolean;
+		animate: boolean;
+		shake: boolean;
+		rowLabel: string;
 	} = $props();
-
-	// A row is "unsubmitted" if its first tile is not yet evaluated.
-	const isUnsubmitted = $derived(
-		tiles.length > 0 && (tiles[0].state === 'empty' || tiles[0].state === 'tbd')
-	);
+	const cursor = $derived(active ? tiles.findIndex((tile) => tile.state === 'empty') : -1);
 </script>
 
-<div class="row" class:row-shake={shake} role="row" aria-label={rowLabel} data-testid="row">
-	{#each tiles as tile, i}
-		{#if i === 0 && isUnsubmitted && initialLetter}
-			<Tile letter={initialLetter} state="tbd" index={0} animate={false} {bounce} initial={true} />
-		{:else}
-			<Tile
-				letter={tile.letter}
-				state={tile.state}
-				index={i}
-				{animate}
-				{bounce}
-				placeholder={tile.placeholder ?? false}
-			/>
-		{/if}
+<div class={['row', { shake }]} role="row" aria-label={rowLabel} data-testid="row">
+	{#each tiles as tile, i (i)}
+		<Tile
+			letter={tile.placeholder && !active ? '' : tile.letter}
+			state={tile.state}
+			index={i}
+			{animate}
+			{active}
+			initial={active && i === 0}
+			cursor={i === cursor}
+			placeholder={active && tile.placeholder}
+		/>
 	{/each}
 </div>
 
@@ -45,10 +36,8 @@
 	.row {
 		display: flex;
 		gap: var(--tile-gap);
-		justify-content: center;
 	}
-
-	.row-shake {
+	.shake {
 		animation: shake 0.5s ease;
 	}
 </style>

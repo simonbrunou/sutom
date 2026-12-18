@@ -5,7 +5,6 @@
 		addLetter,
 		removeLetter,
 		submitGuess,
-		evaluateGuess,
 		getGridData,
 		getKeyboardState,
 		getDailyWord,
@@ -25,7 +24,7 @@
 	// localStorage is absent (prerender), then reads the real values on the client.
 	let stats = $state(loadStats());
 	let shakeRow = $state(-1);
-	let bounceRow = $state(-1);
+	let revealRow = $state(-1);
 	let toastMessage = $state('');
 	let toastVisible = $state(false);
 	let toastVariant = $state<'default' | 'success' | 'error' | 'info'>('default');
@@ -42,7 +41,12 @@
 	const grid = $derived(getGridData(gameState));
 	const keyStates = $derived(getKeyboardState(gameState.guesses, gameState.solution));
 	const currentRowIndex = $derived(gameState.guesses.length);
-	const initialLetter = $derived(gameState.solution[0] ?? '');
+	const dayFormat = new Intl.DateTimeFormat('fr-FR', {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long'
+	});
+	let dayLabel = $state(dayFormat.format(new Date()));
 	// Stats histogram: tallest bucket scales the bars; today's winning row is highlighted.
 	const distributionMax = $derived(Math.max(1, ...stats.distribution));
 	const todayAttempt = $derived(gameState.gameStatus === 'won' ? gameState.guesses.length : -1);
@@ -51,7 +55,7 @@
 			? 'Gagné !'
 			: gameState.gameStatus === 'lost'
 				? 'Perdu'
-				: `Essai ${gameState.guesses.length + 1}/${gameState.maxAttempts}`
+				: `Essai ${gameState.guesses.length + 1} / ${gameState.maxAttempts}`
 	);
 
 	// Precomputed confetti bits so we don't re-randomize on each render
@@ -59,7 +63,7 @@
 		left: Math.random() * 100,
 		delay: Math.random() * 0.6,
 		duration: 2.2 + Math.random() * 1.6,
-		color: ['#6c5ce7', '#a29bfe', '#e84393', '#fdcb6e', '#ff6ab0'][i % 5],
+		color: ['var(--accent)', 'var(--highlight)', 'var(--near)'][i % 3],
 		size: 6 + Math.floor(Math.random() * 6),
 		rotate: Math.floor(Math.random() * 360)
 	}));
@@ -94,25 +98,17 @@
 				? `${gameState.guesses.length}/${gameState.maxAttempts}`
 				: `X/${gameState.maxAttempts}`;
 		const dateStr = formatDateFR(new Date());
-		const lines = gameState.guesses.map((g) => {
-			const tiles = evaluateGuess(g, gameState.solution);
-			return tiles
-				.map((t) => {
-					if (t.state === 'correct') return '🟪';
-					if (t.state === 'misplaced') return '🟨';
-					return '⬛';
-				})
-				.join('');
-		});
-		return `SUTOM - ${dateStr}\n${attemptStr}\n\n${lines.join('\n')}`;
+		return `SUTOM - ${dateStr}\n${attemptStr}\n\n${emojiGrid.join('\n')}`;
 	}
 
 	const emojiGrid = $derived(
-		gameState.guesses.map((g) =>
-			evaluateGuess(g, gameState.solution)
-				.map((t) => (t.state === 'correct' ? '🟪' : t.state === 'misplaced' ? '🟨' : '⬛'))
-				.join('')
-		)
+		grid
+			.slice(0, currentRowIndex)
+			.map((row) =>
+				row
+					.map((t) => (t.state === 'correct' ? '🟦' : t.state === 'misplaced' ? '🟡' : '⬛'))
+					.join('')
+			)
 	);
 
 	async function shareResult() {
@@ -139,6 +135,7 @@
 
 	function updateCountdown() {
 		const now = new Date();
+		dayLabel = dayFormat.format(now);
 		const tomorrow = new Date(now);
 		tomorrow.setDate(tomorrow.getDate() + 1);
 		tomorrow.setHours(0, 0, 0, 0);
@@ -150,6 +147,7 @@
 
 		const todayWord = getDailyWord(ANSWER_WORDS);
 		if (todayWord !== gameState.solution) {
+			revealRow = -1;
 			gameState = createInitialState(todayWord);
 		}
 	}
@@ -184,44 +182,37 @@
 			setTimeout(() => (shakeRow = -1), 600);
 			return;
 		}
+		revealRow = currentRowIndex;
 		gameState = submitGuess(gameState);
+		const animDelay = (solution.length - 1) * 45 + 230;
 
-		if (gameState.gameStatus === 'won') {
-			const messages = [
-				'Génial !',
-				'Magnifique !',
-				'Superbe !',
-				'Bien joué !',
-				'De justesse !',
-				'Ouf !'
-			];
-			const idx = Math.min(gameState.guesses.length - 1, messages.length - 1);
-			bounceRow = gameState.guesses.length - 1;
-			const animDelay = gameState.solution.length * 150 + 500;
-			setTimeout(() => {
-				showToast(messages[idx], 3000, 'success');
-				bounceRow = -1;
-				triggerConfetti();
-				haptic([40, 50, 40, 50, 80]);
-			}, animDelay);
-			setTimeout(() => {
-				if (gameState.gameStatus !== 'playing') showStats = true;
-			}, animDelay + 2000);
-		} else if (gameState.gameStatus === 'lost') {
-			// Capture solution now; a midnight-rollover reset during animDelay
-			// would otherwise leak tomorrow's word into the reveal toast.
-			const revealedSolution = gameState.solution;
-			const animDelay = revealedSolution.length * 150 + 500;
-			setTimeout(() => {
-				showToast(`Le mot était : ${revealedSolution}`, 5000, 'error');
-				haptic([100, 50, 100]);
-			}, animDelay);
-			setTimeout(() => {
-				if (gameState.gameStatus !== 'playing') showStats = true;
-			}, animDelay + 2000);
-		} else {
+		if (gameState.gameStatus === 'playing') {
 			haptic(15);
+			return;
 		}
+
+		const won = gameState.gameStatus === 'won';
+		const messages = [
+			'Génial !',
+			'Magnifique !',
+			'Superbe !',
+			'Bien joué !',
+			'De justesse !',
+			'Ouf !'
+		];
+		const message = won
+			? (messages[gameState.guesses.length - 1] ?? 'Bravo !')
+			: `Le mot était : ${solution}`;
+		setTimeout(() => {
+			if (gameState.solution !== solution) return;
+			if (!showRules && !showStats) showToast(message, 1800, won ? 'success' : 'error');
+			if (won) triggerConfetti();
+			haptic(won ? [40, 50, 40, 50, 80] : [100, 50, 100]);
+		}, animDelay);
+		setTimeout(() => {
+			if (!showRules && gameState.solution === solution && gameState.gameStatus !== 'playing')
+				showStats = true;
+		}, animDelay + 2000);
 	}
 
 	function handleKey(key: string) {
@@ -252,10 +243,14 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (showRules || showStats) return;
+		if (showRules || showStats || e.defaultPrevented || e.isComposing) return;
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 
 		const key = e.key.toUpperCase();
+		if (e.target instanceof HTMLButtonElement) {
+			if (key === 'ENTER') return;
+			if (/^[A-Z.]$/.test(key) || key === 'BACKSPACE') e.target.blur();
+		}
 
 		if (key === 'ENTER') {
 			e.preventDefault();
@@ -339,23 +334,41 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="game-container">
-	<Header
-		onShowRules={() => (showRules = true)}
-		onShowStats={() => (showStats = true)}
-		attemptsUsed={gameState.guesses.length}
-		maxAttempts={gameState.maxAttempts}
-		gameStatus={gameState.gameStatus}
-	/>
-
-	<main class="game-main">
+<div class="game-container" style:--letters={gameState.solution.length}>
+	<Header onShowRules={() => (showRules = true)} onShowStats={() => (showStats = true)} />
+	<main>
 		<div class="board-container">
-			<Board {grid} {currentRowIndex} {shakeRow} {bounceRow} {initialLetter} />
+			<div class="meta">
+				<span>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<rect x="3" y="5" width="18" height="16" rx="4" />
+						<path d="M7.5 3v4M16.5 3v4M3 10h18" />
+					</svg>
+					<time>{dayLabel}</time>
+				</span>
+				<span aria-live="polite">
+					{pageTitle}
+					<span class="progress" aria-hidden="true">
+						{#each grid as _, i (i)}
+							<i
+								class:done={i < currentRowIndex}
+								class:next={gameState.gameStatus === 'playing' && i === currentRowIndex}
+							></i>
+						{/each}
+					</span>
+				</span>
+			</div>
+			<Board {grid} {currentRowIndex} {shakeRow} {revealRow} />
 		</div>
-
-		<div class="keyboard-container">
+		{#if gameState.gameStatus === 'playing'}
 			<Keyboard {keyStates} onKey={handleKey} />
-		</div>
+		{:else}
+			<div class="end">
+				<strong>Le mot du jour était {gameState.solution}</strong>
+				<span>Prochain mot dans {countdown}</span>
+				<button class="share-btn" onclick={shareResult}>Partager mon résultat</button>
+			</div>
+		{/if}
 	</main>
 
 	{#if showConfetti}
@@ -379,12 +392,7 @@
 				La <strong>première lettre</strong> vous est offerte. Chaque essai doit être un mot valide.
 			</p>
 
-			<div class="rules-section" role="list">
-				<h3>Indices</h3>
-				<div class="rule-example" role="listitem">
-					<div class="example-tile initial" aria-hidden="true">S</div>
-					<span>Lettre donnée au départ</span>
-				</div>
+			<div class="rules-section" role="list" aria-label="Indices">
 				<div class="rule-example" role="listitem">
 					<div class="example-tile correct" aria-hidden="true">O</div>
 					<span>Lettre bien placée</span>
@@ -399,6 +407,9 @@
 				</div>
 			</div>
 
+			<p>
+				Les lettres bien placées servent d’indices à l’essai suivant. Retapez-les, sauf la première.
+			</p>
 			<p class="rules-note">Un nouveau mot vous attend chaque jour à minuit.</p>
 		</div>
 	</Modal>
@@ -406,9 +417,8 @@
 	<Modal open={showStats} title="Statistiques" onClose={() => (showStats = false)}>
 		<div class="stats">
 			{#if gameState.gameStatus !== 'playing'}
-				<div class="stats-headline stats-headline-{gameState.gameStatus}">
+				<div class="stats-headline">
 					{#if gameState.gameStatus === 'won'}
-						<span class="stats-icon">🎉</span>
 						<div>
 							<div class="stats-title">Bravo !</div>
 							<div class="stats-subtitle">
@@ -416,7 +426,6 @@
 							</div>
 						</div>
 					{:else}
-						<span class="stats-icon">💡</span>
 						<div>
 							<div class="stats-title">Le mot était</div>
 							<div class="stats-word">{gameState.solution}</div>
@@ -449,8 +458,8 @@
 			</div>
 
 			{#if emojiGrid.length > 0}
-				<div class="emoji-grid" aria-label="Résumé de la partie">
-					{#each emojiGrid as line}
+				<div class="emoji-grid" role="img" aria-label="Résumé de la partie">
+					{#each emojiGrid as line, i (i)}
 						<div class="emoji-line">{line}</div>
 					{/each}
 				</div>
@@ -530,417 +539,291 @@
 
 <style>
 	.game-container {
+		--tile-gap: clamp(5px, 0.9dvh, 9px);
+		--tile-size: min(
+			68px,
+			7.15dvh,
+			calc((min(100vw, 592px) - 32px + var(--tile-gap)) / var(--letters) - var(--tile-gap))
+		);
 		display: flex;
 		flex-direction: column;
-		height: 100vh;
-		height: 100dvh;
-		max-width: 600px;
-		margin: 0 auto;
-		overflow: hidden;
-	}
-
-	.game-main {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		justify-content: space-between;
-		overflow: hidden;
-	}
-
-	.board-container {
-		display: flex;
-		flex: 1;
-		align-items: center;
 		justify-content: center;
-		overflow: hidden;
+		width: min(100%, 576px);
+		min-height: 100dvh;
+		margin: auto;
+		padding: max(12px, env(safe-area-inset-top)) 8px max(16px, env(safe-area-inset-bottom));
+		gap: clamp(22px, 6dvh, 70px);
+	}
+	main {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: clamp(22px, 4dvh, 48px);
+	}
+	.board-container {
+		min-width: min(100%, 360px);
+	}
+	.meta,
+	.meta span {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.meta {
+		justify-content: space-between;
+		margin-bottom: clamp(12px, 2dvh, 22px);
+		font-size: 14px;
+		font-weight: 650;
+	}
+	time::first-letter {
+		text-transform: uppercase;
+	}
+	.meta svg {
+		width: 18px;
+		stroke: var(--highlight);
+		fill: none;
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.meta .progress {
+		gap: 4px;
+		margin-left: 3px;
+	}
+	.progress i {
+		width: 9px;
+		height: 12px;
+		border-radius: 2px;
+		transform: skewX(-11deg);
+		background: light-dark(#cdd3e0, var(--line));
+	}
+	.progress .done {
+		background: var(--highlight);
+	}
+	.progress .next {
+		background: var(--near);
+	}
+	.end {
+		display: grid;
+		gap: 12px;
+		justify-items: center;
+		align-content: center;
+		min-height: clamp(144px, 21dvh, 188px);
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+	.end strong {
+		font-size: 1.25rem;
+	}
+	@media (max-width: 600px) {
+		.game-container {
+			--tile-gap: 6px;
+		}
+	}
+	@media (max-width: 420px) {
+		.board-container {
+			min-width: calc(100% - 12px);
+		}
+		.meta {
+			font-size: 13px;
+		}
+	}
+	@media (max-width: 370px) {
+		.meta .progress {
+			display: none;
+		}
+	}
+	@media (max-height: 740px) {
+		.game-container {
+			--tile-gap: 5px;
+			--tile-size: min(max(32px, 6.35dvh), calc((100vw - 26px) / var(--letters) - 5px));
+			gap: 3.6dvh;
+		}
+		main {
+			gap: 2.4dvh;
+		}
+		.meta {
+			margin-bottom: 10px;
+		}
 	}
 
-	.keyboard-container {
-		padding: 8px 8px calc(16px + env(safe-area-inset-bottom, 0px));
-		flex-shrink: 0;
-	}
-
-	/* Confetti overlay */
 	.confetti {
 		position: fixed;
 		inset: 0;
 		pointer-events: none;
 		overflow: hidden;
-		z-index: 150;
 	}
-
 	.confetti-piece {
 		position: absolute;
-		top: -5vh;
+		top: -20px;
+		animation: confetti-fall linear both;
 		border-radius: 2px;
-		animation: confetti-fall linear forwards;
-		opacity: 0.95;
 	}
-
-	/* Rules modal */
+	@media (prefers-reduced-motion: reduce) {
+		.confetti {
+			display: none;
+		}
+	}
+	.rules,
+	.stats {
+		display: grid;
+		gap: 16px;
+	}
 	.rules {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		color: var(--color-text);
-		font-size: 0.95rem;
-		line-height: 1.6;
+		line-height: 1.5;
 	}
-
-	.rules p strong {
-		color: var(--color-accent);
-	}
-
 	.rules-section {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		margin: 6px 0 4px;
-		padding: 14px;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid var(--color-border);
-		border-radius: 14px;
+		display: grid;
+		gap: 10px;
 	}
-
-	.rules-section h3 {
-		font-size: 0.75rem;
-		font-weight: 700;
-		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		margin-bottom: 2px;
-	}
-
 	.rule-example {
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 12px;
 	}
-
 	.example-tile {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 10px;
-		font-weight: 800;
-		font-size: 1.05rem;
-		flex-shrink: 0;
-	}
-
-	.example-tile.initial {
-		background: linear-gradient(145deg, var(--color-initial-hi), var(--color-initial));
-		color: var(--color-initial-text);
-		border-radius: 999px;
-		box-shadow: 0 4px 12px rgba(232, 67, 147, 0.3);
-	}
-
-	.example-tile.correct {
-		background: linear-gradient(145deg, var(--color-correct-hi), var(--color-correct));
-		color: var(--color-correct-text);
-		box-shadow: 0 4px 12px rgba(108, 92, 231, 0.3);
-	}
-
-	.example-tile.misplaced {
-		background: linear-gradient(145deg, var(--color-misplaced-hi), var(--color-misplaced));
-		color: var(--color-misplaced-text);
-		box-shadow: 0 4px 12px rgba(253, 203, 110, 0.3);
-	}
-
-	.example-tile.absent {
-		background: var(--color-absent);
-		color: var(--color-absent-text);
-	}
-
-	.rules-note {
-		color: var(--color-text-muted);
-		font-style: italic;
-		font-size: 0.85rem;
-	}
-
-	/* Stats modal */
-	.stats {
-		display: flex;
-		flex-direction: column;
-		gap: 18px;
-	}
-
-	.stats-headline {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		padding: 14px 16px;
-		border-radius: 16px;
-		border: 1px solid var(--color-border);
-	}
-
-	.stats-headline-won {
-		background: linear-gradient(135deg, rgba(108, 92, 231, 0.18), rgba(162, 155, 254, 0.08));
-		border-color: rgba(162, 155, 254, 0.3);
-	}
-
-	.stats-headline-lost {
-		background: linear-gradient(135deg, rgba(232, 67, 147, 0.18), rgba(253, 203, 110, 0.08));
-		border-color: rgba(232, 67, 147, 0.3);
-	}
-
-	.stats-icon {
-		font-size: 2rem;
-		line-height: 1;
-	}
-
-	.stats-title {
-		font-weight: 800;
-		font-size: 1.05rem;
-		color: var(--color-text);
-	}
-
-	.stats-subtitle {
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-	}
-
-	.stats-word {
-		font-weight: 800;
-		font-size: 1.3rem;
-		letter-spacing: 0.12em;
-		color: var(--color-accent);
-	}
-
-	.stats-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 10px;
-	}
-
-	.stat {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
-		padding: 14px 6px;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid var(--color-border);
-		border-radius: 14px;
-	}
-
-	.stat-value {
-		font-size: 1.7rem;
-		font-weight: 900;
-		color: var(--color-accent);
-		line-height: 1;
-	}
-
-	.stat-value.stat-result {
-		font-size: 0.8rem;
-	}
-
-	.result-pill {
-		display: inline-block;
-		padding: 5px 10px;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		font-weight: 800;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.result-win {
-		background: linear-gradient(135deg, #8778f5, #6c5ce7);
-		color: #fff;
-	}
-
-	.result-loss {
-		background: linear-gradient(135deg, #ff6ab0, #e84393);
-		color: #fff;
-	}
-
-	.result-playing {
-		background: var(--color-surface);
-		color: var(--color-text-muted);
-	}
-
-	.stat-label {
-		font-size: 0.68rem;
-		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		font-weight: 600;
-	}
-
-	.emoji-grid {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
-		padding: 14px;
-		background: rgba(0, 0, 0, 0.25);
-		border-radius: 14px;
+		place-items: center;
+		flex: none;
+		width: 38px;
+		aspect-ratio: 1;
 		font-size: 1.25rem;
-		line-height: 1.1;
+		font-weight: 850;
+		border-radius: 12%;
 	}
-
-	.emoji-line {
-		letter-spacing: 0.02em;
+	.correct {
+		background: var(--accent);
+		color: white;
 	}
-
-	/* Lifetime stats + guess distribution */
-	.lifetime {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
+	.misplaced {
+		background: var(--near);
+		color: #24202a;
+		border-radius: 50%;
 	}
-
+	.absent {
+		background: var(--gone);
+		color: var(--muted);
+	}
+	.rules-note,
+	.countdown {
+		border-top: 1px solid var(--line);
+		padding-top: 16px;
+		color: var(--muted);
+	}
+	.stats {
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+	.stats-headline {
+		background: var(--blank);
+		border-radius: 12px;
+		padding: 12px;
+	}
+	.stats-title,
+	.stats-word {
+		font-weight: 850;
+		font-size: 1.25rem;
+		color: var(--highlight);
+	}
+	.stats-grid,
 	.lifetime-stats {
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: 8px;
+		display: flex;
+		align-items: stretch;
 	}
-
+	.stat,
 	.lstat {
 		display: flex;
 		flex-direction: column;
+		flex: 1;
 		align-items: center;
-		gap: 5px;
-		padding: 12px 4px;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid var(--color-border);
-		border-radius: 14px;
 	}
-
+	.stat-value,
 	.lstat-value {
-		font-size: 1.45rem;
-		font-weight: 900;
-		color: var(--color-accent);
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
+		font-weight: 800;
+		font-size: 1.5rem;
 	}
-
+	.stat-label,
 	.lstat-label {
-		font-size: 0.62rem;
-		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		font-weight: 600;
-		text-align: center;
+		font-size: 0.84rem;
+		color: var(--muted);
 	}
-
-	.dist {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
+	.stat-result {
+		display: grid;
+		place-items: center;
+		flex: 1;
 	}
-
+	.result-pill {
+		background: var(--gone);
+		border-radius: 8px;
+		padding: 4px 8px;
+		font-size: 0.875rem;
+	}
+	.result-win,
+	.dist-bar-today {
+		color: white;
+		background: var(--accent);
+	}
+	.result-loss {
+		color: var(--error);
+		background: var(--blank);
+	}
+	.emoji-grid {
+		line-height: 1.22;
+	}
+	.lifetime {
+		border-top: 1px solid var(--line);
+		padding-top: 16px;
+	}
 	.dist-title {
-		font-size: 0.7rem;
-		font-weight: 700;
-		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		margin-bottom: 2px;
+		margin: 16px 0 8px;
+		text-align: left;
+		font-weight: 750;
 	}
-
 	.dist-row {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-	}
-
-	.dist-index {
-		width: 0.9rem;
-		flex-shrink: 0;
+		gap: 8px;
+		margin-top: 4px;
 		font-size: 0.85rem;
-		font-weight: 800;
-		color: var(--color-text-muted);
-		text-align: center;
-		font-variant-numeric: tabular-nums;
+		font-weight: 700;
 	}
-
+	.dist-index {
+		width: 1em;
+	}
 	.dist-bar-track {
 		flex: 1;
-		display: flex;
 	}
-
 	.dist-bar {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		min-width: 1.75rem;
-		padding: 3px 8px;
-		border-radius: 7px;
-		background: var(--color-absent);
-		transition: width 0.5s var(--ease-spring, ease);
+		width: max-content;
+		min-width: 2em;
+		padding: 2px 8px;
+		border-radius: 5px;
+		text-align: right;
 	}
-
-	.dist-bar-today {
-		background: linear-gradient(135deg, #8778f5, #6c5ce7);
-		box-shadow: 0 2px 10px rgba(108, 92, 231, 0.4);
+	.dist-bar:not(.dist-bar-today) {
+		background: var(--gone);
 	}
-
-	.dist-count {
-		font-size: 0.78rem;
-		font-weight: 800;
-		color: var(--color-text);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.dist-bar-today .dist-count {
-		color: #fff;
-	}
-
 	.countdown {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		gap: 4px;
-		padding: 12px;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid var(--color-border);
-		border-radius: 14px;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
 	}
-
-	.countdown-label {
-		font-size: 0.72rem;
-		color: var(--color-text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		font-weight: 600;
-	}
-
 	.countdown-value {
-		font-size: 1.5rem;
+		color: var(--ink);
 		font-weight: 800;
-		color: var(--color-text);
-		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.05em;
+		font-size: 1.15rem;
 	}
-
 	.share-btn {
 		display: flex;
-		align-items: center;
-		justify-content: center;
 		gap: 10px;
-		width: 100%;
-		padding: 14px;
-		border-radius: 14px;
-		background: linear-gradient(135deg, var(--color-correct), var(--color-initial));
+		justify-content: center;
+		align-items: center;
+		border-radius: 12px;
+		font-weight: 750;
+		min-height: 46px;
+		padding: 10px 24px;
+		background: var(--accent);
 		color: white;
-		font-size: 1rem;
-		font-weight: 800;
-		letter-spacing: 0.02em;
-		transition:
-			transform 0.2s var(--ease-spring),
-			box-shadow 0.2s ease;
-		box-shadow: 0 10px 24px rgba(108, 92, 231, 0.35);
-	}
-
-	.share-btn:hover {
-		transform: translateY(-1px) scale(1.01);
-		box-shadow: 0 14px 28px rgba(108, 92, 231, 0.45);
-	}
-
-	.share-btn:active {
-		transform: scale(0.97);
 	}
 </style>
