@@ -12,6 +12,19 @@ function makeRow(letters: string, states: Array<TileData['state']>): TileData[] 
 }
 
 describe('Board', () => {
+	it('shows known positions as hints only in the active row', () => {
+		const hint: TileData = { letter: 'R', state: 'empty', placeholder: true };
+		const grid = [
+			makeRow('AR', ['correct', 'correct']),
+			[{ letter: 'A', state: 'tbd' as const }, hint],
+			[{ letter: 'A', state: 'empty' as const, placeholder: true }, hint]
+		];
+		render(Board, { props: { grid, currentRowIndex: 1 } });
+		expect(screen.getByLabelText('A, lettre donnée')).toBeVisible();
+		expect(screen.getByLabelText('R, indice')).toBeVisible();
+		expect(screen.getAllByLabelText('Vide')).toHaveLength(2);
+	});
+
 	it('renders the board', () => {
 		const grid = [makeEmptyRow(5), makeEmptyRow(5), makeEmptyRow(5)];
 		render(Board, { props: { grid } });

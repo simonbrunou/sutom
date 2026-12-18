@@ -11,81 +11,51 @@
 </script>
 
 <div
-	class="toast toast-{variant}"
-	class:toast-hidden={!visible || !message}
+	class={[`toast toast-${variant}`, { 'toast-hidden': !visible || !message }]}
 	role="status"
 	aria-live="polite"
 	aria-atomic="true"
 	data-testid="toast"
 >
-	<span class="toast-text">{visible && message ? message : ''}</span>
+	{visible && message ? message : ''}
 </div>
 
 <style>
 	.toast {
 		position: fixed;
-		top: calc(var(--header-height) + 14px);
+		top: max(14px, env(safe-area-inset-top));
 		left: 50%;
 		transform: translateX(-50%);
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		padding: 11px 20px;
-		border-radius: 999px;
-		background: rgba(245, 243, 251, 0.96);
-		color: #1a1230;
+		width: max-content;
+		max-width: calc(100vw - 24px);
+		padding: 12px 20px;
+		border-radius: 14px;
+		background: var(--ink);
+		color: var(--paper);
 		font-weight: 700;
-		font-size: 0.92rem;
-		letter-spacing: 0.01em;
+		font-size: 0.95rem;
+		text-align: center;
 		z-index: 200;
-		animation: slide-down 0.3s var(--ease-out);
 		pointer-events: none;
-		white-space: nowrap;
-		box-shadow:
-			0 10px 30px rgba(0, 0, 0, 0.35),
-			inset 0 1px 0 rgba(255, 255, 255, 0.6);
-		max-width: calc(100vw - 32px);
+		box-shadow: 0 6px 24px #0e132128;
 	}
-
+	.toast:not(.toast-hidden) {
+		animation: slide-down 0.22s var(--ease-out);
+	}
 	.toast-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
 		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border-width: 0;
+		box-shadow: none;
 	}
-
-	.toast-text {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
 	.toast-success {
-		background: linear-gradient(135deg, #8778f5, #6c5ce7);
-		color: #ffffff;
-		box-shadow:
-			0 10px 30px rgba(108, 92, 231, 0.45),
-			inset 0 1px 0 rgba(255, 255, 255, 0.18);
+		background: var(--accent);
+		color: var(--on-accent);
 	}
-
 	.toast-error {
-		background: linear-gradient(135deg, #ff6ab0, #e84393);
-		color: #ffffff;
-		box-shadow:
-			0 10px 30px rgba(232, 67, 147, 0.45),
-			inset 0 1px 0 rgba(255, 255, 255, 0.18);
+		background: var(--error);
+		color: var(--paper);
 	}
-
 	.toast-info {
-		background: linear-gradient(135deg, #ffd98a, #fdcb6e);
-		color: #1a1230;
-		box-shadow:
-			0 10px 30px rgba(253, 203, 110, 0.4),
-			inset 0 1px 0 rgba(255, 255, 255, 0.4);
+		background: var(--misplaced);
+		color: var(--on-misplaced);
 	}
 </style>

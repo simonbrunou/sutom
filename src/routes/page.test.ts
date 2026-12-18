@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { getDailyWord } from '#lib/game.js';
 import { ANSWER_WORDS, createValidGuessesLoader } from '#lib/words.js';
 import Page from './+page.svelte';
@@ -62,6 +63,66 @@ beforeEach(() => {
 		return next.promise;
 	});
 	words.loadValidGuesses = createValidGuessesLoader(importText);
+});
+
+describe('game controls', () => {
+	afterEach(() => {
+		delete document.documentElement.dataset.theme;
+		vi.unstubAllGlobals();
+	});
+
+	it('lets Enter activate the theme control without submitting or clearing a full row', async () => {
+		const user = userEvent.setup();
+		render(Page);
+		await typeRow(guess);
+		const toggle = screen.getByRole('button', { name: 'Passer au thème sombre' });
+		toggle.focus();
+		await user.keyboard('{Enter}');
+		expect(localStorage.getItem('sutom-theme')).toBe('dark');
+		imports[0].resolve(guess);
+		await imports[0].promise;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(savedGame().currentGuess).toBe(guess);
+		expect(savedGame().guesses).toEqual([]);
+	});
+
+	it('keeps statistics closed after a player opens and dismisses them right after winning', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			render(Page);
+			imports[0].resolve(solution);
+			await typeRow(solution);
+			await pressEnter();
+			await vi.advanceTimersByTimeAsync(0);
+			await fireEvent.click(screen.getByRole('button', { name: 'Voir mes statistiques' }));
+			await fireEvent.click(screen.getByLabelText('Fermer'));
+			expect(screen.queryByRole('dialog')).toBeNull();
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(screen.queryByRole('dialog')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('shares the restored result as tiles without the answer', async () => {
+		const share = vi.fn();
+		vi.stubGlobal('navigator', { share });
+		localStorage.setItem(
+			'sutom-state',
+			JSON.stringify({
+				solution,
+				guesses: [solution],
+				currentGuess: '',
+				gameStatus: 'won',
+				maxAttempts: 6
+			})
+		);
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Partager mon résultat' }));
+		const { text } = share.mock.calls[0][0];
+		expect(text).toContain('1/6\n\n' + '🟦'.repeat(solution.length));
+		expect(text).not.toContain(solution);
+	});
 });
 
 describe('home page guess check', () => {

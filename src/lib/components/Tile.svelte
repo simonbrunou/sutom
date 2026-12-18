@@ -6,7 +6,8 @@
 		state = 'empty' as LetterState,
 		index = 0,
 		animate = false,
-		bounce = false,
+		active = false,
+		cursor = false,
 		initial = false,
 		placeholder = false
 	}: {
@@ -14,7 +15,8 @@
 		state?: LetterState;
 		index?: number;
 		animate?: boolean;
-		bounce?: boolean;
+		active?: boolean;
+		cursor?: boolean;
 		initial?: boolean;
 		placeholder?: boolean;
 	} = $props();
@@ -35,111 +37,88 @@
 </script>
 
 <div
-	class="tile"
-	class:tile-correct={!initial && state === 'correct'}
-	class:tile-misplaced={!initial && state === 'misplaced'}
-	class:tile-absent={!initial && state === 'absent'}
-	class:tile-tbd={state === 'tbd' || initial}
-	class:tile-empty={!initial && !placeholder && state === 'empty'}
-	class:tile-placeholder={placeholder}
-	class:tile-animate={animate && !initial}
-	class:tile-bounce={bounce}
-	class:tile-filled={letter !== '' && state === 'tbd' && !initial}
-	style="--delay: {index * 150}ms; --bounce-delay: {index * 80}ms"
+	class={['tile', { active, cursor, animate }]}
+	style:--index={index}
 	role="gridcell"
 	aria-label={getAriaLabel()}
 	aria-roledescription="lettre"
 	data-testid="tile"
 	data-state={initial ? 'initial' : placeholder ? 'placeholder' : state}
 >
-	<span class="tile-letter">{letter}</span>
+	{letter}
 </div>
 
 <style>
 	.tile {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+		display: grid;
+		place-items: center;
 		width: var(--tile-size);
 		height: var(--tile-size);
-		border-radius: var(--tile-radius);
-		border: 2px solid var(--color-border);
-		font-size: clamp(1.25rem, 4.2vw, 1.7rem);
-		font-weight: 800;
+		border-radius: 12%;
+		font-size: calc(var(--tile-size) * 0.52);
+		font-weight: 860;
+		letter-spacing: -0.025em;
+		line-height: 1;
 		text-transform: uppercase;
 		user-select: none;
-		transition:
-			border-color 0.2s ease,
-			background-color 0.2s ease,
-			transform 0.2s ease;
-		perspective: 800px;
-		will-change: transform;
 	}
-
-	.tile-letter {
-		display: block;
-		backface-visibility: hidden;
-		line-height: 1;
-		letter-spacing: 0.02em;
+	[data-state='empty']:not(.active) {
+		background: var(--blank);
 	}
-
-	.tile-empty {
-		border-color: var(--color-border);
-		background: var(--color-empty);
+	[data-state='empty']:not(.active)::before {
+		content: '';
+		width: 8%;
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background: var(--dot);
 	}
-
-	.tile-placeholder {
-		border-color: var(--color-correct);
-		border-style: dashed;
-		background: transparent;
-		color: var(--color-correct);
+	.active {
+		background: var(--paper);
+		box-shadow: inset 0 0 0 1.5px var(--outline);
 	}
-
-	.tile-tbd {
-		border-color: var(--color-border-active);
-		background: var(--color-tbd);
-		color: var(--color-text);
+	[data-state='placeholder'] {
+		color: var(--hint);
+		font-weight: 550;
 	}
-
-	.tile-filled {
-		animation: pop var(--pop-duration) var(--ease-spring);
-	}
-
-	.tile-correct {
-		background: linear-gradient(145deg, var(--color-correct-hi), var(--color-correct));
-		border-color: var(--color-correct);
-		color: var(--color-correct-text);
+	.cursor {
 		box-shadow:
-			0 4px 14px rgba(108, 92, 231, 0.35),
-			inset 0 1px 0 rgba(255, 255, 255, 0.18);
+			inset 0 0 0 2px var(--highlight),
+			0 3px var(--highlight);
+		transform: translateY(-2px);
 	}
-
-	.tile-misplaced {
-		background: linear-gradient(145deg, var(--color-misplaced-hi), var(--color-misplaced));
-		border-color: var(--color-misplaced);
-		color: var(--color-misplaced-text);
-		box-shadow:
-			0 4px 14px rgba(253, 203, 110, 0.3),
-			inset 0 1px 0 rgba(255, 255, 255, 0.35);
+	[data-state='initial'],
+	[data-state='correct'] {
+		background: var(--accent);
+		color: var(--on-accent);
+		box-shadow: none;
 	}
-
-	.tile-absent {
-		background: var(--color-absent);
-		border-color: transparent;
-		color: var(--color-absent-text);
-		box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+	[data-state='misplaced'] {
+		background: var(--misplaced);
+		color: var(--on-misplaced);
+		border-radius: 50%;
 	}
-
-	.tile-animate {
-		animation: flip-in var(--flip-duration) var(--ease-out);
-		animation-delay: var(--delay);
-		animation-fill-mode: both;
+	[data-state='absent'] {
+		background: var(--absent);
+		color: var(--muted);
 	}
-
-	.tile-bounce {
-		animation: bounce 0.9s var(--ease-spring);
-		animation-delay: var(--bounce-delay);
-		animation-fill-mode: both;
+	[data-state='tbd'] {
+		animation: press-letter 0.14s ease-out;
+	}
+	.animate {
+		animation: settle var(--reveal-duration) ease-out calc(var(--index) * var(--reveal-stagger))
+			backwards;
+	}
+	@keyframes press-letter {
+		from {
+			transform: translateY(-2px);
+			box-shadow: 0 3px var(--highlight);
+		}
+	}
+	@keyframes settle {
+		from {
+			transform: scale(0.93);
+			background: var(--paper);
+			color: var(--ink);
+		}
 	}
 </style>

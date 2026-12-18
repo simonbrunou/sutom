@@ -6,36 +6,38 @@
 		grid,
 		currentRowIndex = 0,
 		shakeRow = -1,
-		bounceRow = -1,
-		initialLetter = ''
+		revealRow = -1
 	}: {
 		grid: TileData[][];
 		currentRowIndex?: number;
 		shakeRow?: number;
-		bounceRow?: number;
-		initialLetter?: string;
+		revealRow?: number;
 	} = $props();
 </script>
 
-<div class="board" role="grid" aria-label="Grille de jeu" data-testid="board" id="game">
-	{#each grid as row, i}
+<div
+	class="board"
+	role="grid"
+	aria-label="Grille de jeu"
+	data-testid="board"
+	id="game"
+	tabindex="-1"
+>
+	{#each grid as row, i (i)}
 		<Row
 			tiles={row}
-			animate={i < currentRowIndex}
+			animate={i === revealRow}
 			shake={i === shakeRow}
-			bounce={i === bounceRow}
-			{initialLetter}
 			rowLabel="Essai {i + 1}"
+			active={i === currentRowIndex && row[0]?.state === 'tbd'}
 		/>
 	{/each}
 </div>
 
 <style>
 	.board {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
+		display: grid;
+		justify-content: center;
 		gap: var(--tile-gap);
-		padding: 16px 8px;
 	}
 </style>

@@ -122,17 +122,15 @@
 	}
 
 	.modal-panel {
-		background: linear-gradient(155deg, #1f1540 0%, #160d2c 100%);
-		border: 1px solid var(--color-border);
-		border-radius: 22px;
+		background: var(--paper);
+		border: 1px solid var(--line);
+		border-radius: 18px;
 		width: 100%;
 		max-width: 440px;
-		max-height: 86vh;
+		max-height: 90dvh;
 		overflow-y: auto;
 		animation: scale-in 0.28s var(--ease-out);
-		box-shadow:
-			0 30px 60px rgba(0, 0, 0, 0.5),
-			inset 0 1px 0 rgba(255, 255, 255, 0.06);
+		box-shadow: 0 20px 50px #09132e33;
 	}
 
 	.modal-header {
@@ -146,7 +144,7 @@
 		font-size: 1.3rem;
 		font-weight: 800;
 		letter-spacing: -0.01em;
-		color: var(--color-text);
+		color: var(--ink);
 	}
 
 	.modal-close {
@@ -156,14 +154,14 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 10px;
-		background: var(--color-surface);
-		color: var(--color-text-muted);
+		background: var(--blank);
+		color: var(--muted);
 		transition: all 0.2s ease;
 	}
 
 	.modal-close:hover {
-		background: var(--color-surface-hover);
-		color: var(--color-text);
+		background: var(--absent);
+		color: var(--ink);
 	}
 
 	.modal-close:active {
