@@ -188,14 +188,10 @@ button:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	*:not([data-animate-tiles] .tile),
-	*::before,
-	*::after {
-		animation: none !important;
-	}
 	*,
 	*::before,
 	*::after {
+		animation: none !important;
 		transition: none !important;
 	}
 }

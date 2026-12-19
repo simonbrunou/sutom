@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
@@ -37,6 +38,7 @@ let imports: Deferred[];
 let importText: Mock<() => Promise<string>>;
 
 const solution = getDailyWord(ANSWER_WORDS);
+const revealDuration = 400 + (solution.length - 2) * 105;
 // A full row that is not the solution, so a submitted guess leaves the game playing.
 const guess = solution[0] + 'Z'.repeat(solution.length - 1);
 
@@ -95,7 +97,7 @@ describe('game controls', () => {
 			await pressEnter();
 			await vi.advanceTimersByTimeAsync(0);
 			expect(screen.queryByText('Voir mes statistiques')).toBeNull();
-			await vi.advanceTimersByTimeAsync(1100);
+			await vi.advanceTimersByTimeAsync(revealDuration);
 			await fireEvent.click(screen.getByRole('button', { name: 'Voir mes statistiques' }));
 			await fireEvent.click(screen.getByLabelText('Fermer'));
 			expect(screen.queryByRole('dialog')).toBeNull();
@@ -151,8 +153,7 @@ describe('guess reveal', () => {
 		await submitWord();
 		expect(savedGame().guesses).toEqual([word]);
 		const key = screen.getByTestId(`key-${word[1]}`);
-		const duration = 400 + (word.length - 2) * 105;
-		await vi.advanceTimersByTimeAsync(duration - 1);
+		await vi.advanceTimersByTimeAsync(revealDuration - 1);
 		expect(key).toHaveAccessibleName(word[1]);
 		expect(screen.queryByLabelText(/, indice$/)).toBeNull();
 		await vi.advanceTimersByTimeAsync(1);
@@ -160,31 +161,50 @@ describe('guess reveal', () => {
 		expect(screen.getAllByLabelText(/, indice$/)).toHaveLength(word.length - 2);
 	});
 
-	it('accepts the next letter during the reveal without losing it when the timer expires', async () => {
+	it('marks newly scored keys for animation and skips restored and unchanged keys', async () => {
+		const { unmount } = render(Page);
+		await submitWord();
+		await vi.advanceTimersByTimeAsync(revealDuration);
+		const key = () => screen.getByTestId(`key-${word[1]}`);
+		expect(key()).toHaveClass('key-changed');
+		await unmount();
+		render(Page);
+		expect(key()).toHaveAccessibleName(`${word[1]}, bien placée`);
+		expect(key()).not.toHaveClass('key-changed');
+		await submitWord();
+		await vi.advanceTimersByTimeAsync(revealDuration);
+		expect(key()).not.toHaveClass('key-changed');
+	});
+
+	it('keeps a letter typed during the reveal past its scheduled end', async () => {
 		render(Page);
 		await submitWord();
 		await fireEvent.click(screen.getByTestId('key-A'));
 		expect(screen.getByLabelText('A, en attente')).toBeVisible();
-		await vi.advanceTimersByTimeAsync(1100);
+		await vi.advanceTimersByTimeAsync(revealDuration);
 		expect(savedGame().currentGuess).toBe(solution[0] + 'A');
 	});
 
-	it('skips the delay with reduced motion unless the player opts in', async () => {
+	it('follows changes to reduced motion without reloading', async () => {
+		const motion = Object.assign(new EventTarget(), { matches: true });
 		vi.stubGlobal('matchMedia', (query: string) =>
-			Object.assign(new EventTarget(), { matches: query.includes('prefers-reduced-motion') })
+			query.includes('prefers-reduced-motion')
+				? motion
+				: Object.assign(new EventTarget(), { matches: false })
 		);
 		render(Page);
 		await submitWord();
 		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
-		await fireEvent.click(screen.getByLabelText('Règles du jeu'));
-		const option = screen.getByRole('checkbox', { name: /Animer les lettres/ });
-		expect(option).not.toBeChecked();
-		await fireEvent.click(option);
-		await fireEvent.click(screen.getByLabelText('Fermer'));
+
+		motion.matches = false;
+		motion.dispatchEvent(new Event('change'));
 		await submitWord();
 		expect(savedGame().guesses).toEqual([word, word]);
 		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
-		await vi.advanceTimersByTimeAsync(1100);
+
+		motion.matches = true;
+		motion.dispatchEvent(new Event('change'));
+		await tick();
 		expect(screen.getByText('Essai 3 / 6')).toBeVisible();
 	});
 });

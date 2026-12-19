@@ -104,6 +104,7 @@
 	[data-state='tbd'] {
 		animation: stamp 180ms ease-out;
 	}
+	/* The page times the reveal from the second letter, at index 1. */
 	.animate:not(:first-child) {
 		animation: turn var(--reveal-duration) ease-in-out
 			calc((var(--index) - 1) * var(--reveal-stagger)) backwards;

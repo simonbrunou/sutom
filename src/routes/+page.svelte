@@ -28,9 +28,8 @@
 	const revealStagger = 105;
 	const revealDuration = 400;
 	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
-	let animateTiles = $state(false);
-	const motionEnabled = $derived(!reducedMotion.current || animateTiles);
 	let beforeReveal = $state<GameState>();
+	let previousKeys = $state<ReturnType<typeof getKeyboardState>>();
 	let revealTimeout: ReturnType<typeof setTimeout> | undefined;
 	let toastMessage = $state('');
 	let toastVisible = $state(false);
@@ -47,14 +46,14 @@
 	let checkingGuess = false;
 
 	// Save immediately, but keep the previous keyboard and hints during the reveal.
-	const visible = $derived(beforeReveal ?? gameState);
+	const displayedState = $derived(beforeReveal ?? gameState);
 	const revealRow = $derived(beforeReveal ? beforeReveal.guesses.length : -1);
 	const grid = $derived.by(() => {
-		const rows = getGridData(visible);
+		const rows = getGridData(displayedState);
 		if (beforeReveal) rows[revealRow] = getGridData(gameState)[revealRow];
 		return rows;
 	});
-	const keyStates = $derived(getKeyboardState(visible.guesses, visible.solution));
+	const keyStates = $derived(getKeyboardState(displayedState.guesses, displayedState.solution));
 	const currentRowIndex = $derived(gameState.guesses.length);
 	const dayFormat = new Intl.DateTimeFormat('fr-FR', {
 		weekday: 'long',
@@ -66,11 +65,11 @@
 	const distributionMax = $derived(Math.max(1, ...stats.distribution));
 	const todayAttempt = $derived(gameState.gameStatus === 'won' ? gameState.guesses.length : -1);
 	const pageTitle = $derived(
-		visible.gameStatus === 'won'
+		displayedState.gameStatus === 'won'
 			? 'Gagné !'
-			: visible.gameStatus === 'lost'
+			: displayedState.gameStatus === 'lost'
 				? 'Perdu'
-				: `Essai ${visible.guesses.length + 1} / ${visible.maxAttempts}`
+				: `Essai ${displayedState.guesses.length + 1} / ${displayedState.maxAttempts}`
 	);
 
 	// Precomputed confetti bits so we don't re-randomize on each render
@@ -113,6 +112,10 @@
 		clearTimeout(revealTimeout);
 		beforeReveal = undefined;
 	}
+
+	$effect(() => {
+		if (reducedMotion.current) finishReveal();
+	});
 
 	function formatDateFR(date: Date): string {
 		return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -174,6 +177,7 @@
 		const todayWord = getDailyWord(ANSWER_WORDS);
 		if (todayWord !== gameState.solution) {
 			finishReveal();
+			previousKeys = undefined;
 			gameState = createInitialState(todayWord);
 		}
 	}
@@ -209,7 +213,10 @@
 			return;
 		}
 		// The first letter is given, so staggering starts at the second letter.
-		const animDelay = motionEnabled ? (solution.length - 2) * revealStagger + revealDuration : 0;
+		const animDelay = reducedMotion.current
+			? 0
+			: (solution.length - 2) * revealStagger + revealDuration;
+		previousKeys = keyStates;
 		if (animDelay) {
 			beforeReveal = gameState;
 			revealTimeout = setTimeout(finishReveal, animDelay);
@@ -369,7 +376,6 @@
 
 <div
 	class="game-container"
-	data-animate-tiles={animateTiles ? '' : undefined}
 	style:--letters={gameState.solution.length}
 	style:--reveal-stagger="{revealStagger}ms"
 	style:--reveal-duration="{revealDuration}ms"
@@ -391,18 +397,19 @@
 						{#each grid as _, i (i)}
 							<i
 								class={{
-									done: i < visible.guesses.length,
-									next: visible.gameStatus === 'playing' && i === visible.guesses.length
+									done: i < displayedState.guesses.length,
+									next:
+										displayedState.gameStatus === 'playing' && i === displayedState.guesses.length
 								}}
 							></i>
 						{/each}
 					</span>
 				</span>
 			</div>
-			<Board {grid} currentRowIndex={visible.guesses.length} {shakeRow} {revealRow} />
+			<Board {grid} currentRowIndex={displayedState.guesses.length} {shakeRow} {revealRow} />
 		</div>
-		{#if visible.gameStatus === 'playing'}
-			<Keyboard {keyStates} onKey={handleKey} />
+		{#if displayedState.gameStatus === 'playing'}
+			<Keyboard {keyStates} {previousKeys} onKey={handleKey} />
 		{:else}
 			<div class="end">
 				<strong>
@@ -459,12 +466,6 @@
 				Les lettres bien placées servent d’indices à l’essai suivant. Retapez-les, sauf la première.
 			</p>
 			<p>Le point sert de repère temporaire. Effacez-le avant de valider.</p>
-			{#if reducedMotion.current}
-				<label class="motion-option">
-					<input type="checkbox" bind:checked={animateTiles} />
-					Animer les lettres jusqu’au rechargement
-				</label>
-			{/if}
 			<p class="rules-note">Un nouveau mot vous attend chaque jour à minuit.</p>
 		</div>
 	</Modal>
@@ -731,19 +732,6 @@
 	}
 	.rules {
 		line-height: 1.5;
-	}
-	.motion-option {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 44px;
-		cursor: pointer;
-	}
-	.motion-option input {
-		width: 20px;
-		height: 20px;
-		flex: none;
-		accent-color: var(--accent);
 	}
 	.rules-section {
 		display: grid;

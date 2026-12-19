@@ -3,9 +3,11 @@
 
 	let {
 		keyStates = {} as Record<string, LetterState>,
+		previousKeys,
 		onKey
 	}: {
 		keyStates?: Record<string, LetterState>;
+		previousKeys?: Record<string, LetterState>;
 		onKey: (key: string) => void;
 	} = $props();
 
@@ -55,7 +57,8 @@
 						getStateClass(key),
 						{
 							'key-wide': key === 'ENTER' || key === 'BACK',
-							'key-enter': key === 'ENTER'
+							'key-enter': key === 'ENTER',
+							'key-changed': previousKeys && keyStates[key] !== previousKeys[key]
 						}
 					]}
 					onclick={(event) => {
@@ -120,9 +123,7 @@
 		background: var(--absent);
 		color: var(--muted);
 	}
-	.key-correct,
-	.key-misplaced,
-	.key-absent {
+	.key-changed {
 		animation: key-in 200ms var(--ease-out);
 	}
 	@keyframes key-in {
