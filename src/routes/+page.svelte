@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		createInitialState,
 		addLetter,
@@ -24,9 +25,12 @@
 	// localStorage is absent (prerender), then reads the real values on the client.
 	let stats = $state(loadStats());
 	let shakeRow = $state(-1);
-	const revealStagger = 45;
-	const revealDuration = 230;
-	let revealRow = $state(-1);
+	const revealStagger = 105;
+	const revealDuration = 400;
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	let beforeReveal = $state<GameState>();
+	let previousKeys = $state<ReturnType<typeof getKeyboardState>>();
+	let revealTimeout: ReturnType<typeof setTimeout> | undefined;
 	let toastMessage = $state('');
 	let toastVisible = $state(false);
 	let toastVariant = $state<'default' | 'success' | 'error' | 'info'>('default');
@@ -41,8 +45,15 @@
 	// key until the guess on the row has been checked.
 	let checkingGuess = false;
 
-	const grid = $derived(getGridData(gameState));
-	const keyStates = $derived(getKeyboardState(gameState.guesses, gameState.solution));
+	// Save immediately, but keep the previous keyboard and hints during the reveal.
+	const displayedState = $derived(beforeReveal ?? gameState);
+	const revealRow = $derived(beforeReveal ? beforeReveal.guesses.length : -1);
+	const grid = $derived.by(() => {
+		const rows = getGridData(displayedState);
+		if (beforeReveal) rows[revealRow] = getGridData(gameState)[revealRow];
+		return rows;
+	});
+	const keyStates = $derived(getKeyboardState(displayedState.guesses, displayedState.solution));
 	const currentRowIndex = $derived(gameState.guesses.length);
 	const dayFormat = new Intl.DateTimeFormat('fr-FR', {
 		weekday: 'long',
@@ -54,11 +65,11 @@
 	const distributionMax = $derived(Math.max(1, ...stats.distribution));
 	const todayAttempt = $derived(gameState.gameStatus === 'won' ? gameState.guesses.length : -1);
 	const pageTitle = $derived(
-		gameState.gameStatus === 'won'
+		displayedState.gameStatus === 'won'
 			? 'Gagné !'
-			: gameState.gameStatus === 'lost'
+			: displayedState.gameStatus === 'lost'
 				? 'Perdu'
-				: `Essai ${gameState.guesses.length + 1} / ${gameState.maxAttempts}`
+				: `Essai ${displayedState.guesses.length + 1} / ${displayedState.maxAttempts}`
 	);
 
 	// Precomputed confetti bits so we don't re-randomize on each render
@@ -92,9 +103,22 @@
 	}
 
 	function openStats() {
+		finishReveal();
 		clearTimeout(statsTimeout);
 		showStats = true;
 	}
+
+	function finishReveal() {
+		clearTimeout(revealTimeout);
+		beforeReveal = undefined;
+	}
+
+	$effect(() => {
+		if (reducedMotion.current) {
+			previousKeys = undefined;
+			finishReveal();
+		}
+	});
 
 	function formatDateFR(date: Date): string {
 		return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -155,7 +179,8 @@
 
 		const todayWord = getDailyWord(ANSWER_WORDS);
 		if (todayWord !== gameState.solution) {
-			revealRow = -1;
+			finishReveal();
+			previousKeys = undefined;
 			gameState = createInitialState(todayWord);
 		}
 	}
@@ -190,9 +215,16 @@
 			setTimeout(() => (shakeRow = -1), 600);
 			return;
 		}
-		revealRow = currentRowIndex;
+		// The first letter is given, so staggering starts at the second letter.
+		const animDelay = reducedMotion.current
+			? 0
+			: (solution.length - 2) * revealStagger + revealDuration;
+		if (animDelay) {
+			previousKeys = keyStates;
+			beforeReveal = gameState;
+			revealTimeout = setTimeout(finishReveal, animDelay);
+		}
 		gameState = submitGuess(gameState);
-		const animDelay = (solution.length - 1) * revealStagger + revealDuration;
 
 		if (gameState.gameStatus === 'playing') {
 			haptic(15);
@@ -225,6 +257,7 @@
 
 	function handleKey(key: string) {
 		if (gameState.gameStatus !== 'playing' || checkingGuess) return;
+		if (beforeReveal) finishReveal();
 
 		if (key === 'ENTER') {
 			if (gameState.currentGuess.length < gameState.solution.length) {
@@ -307,6 +340,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(revealTimeout);
 		clearTimeout(statsTimeout);
 		if (countdownInterval) clearInterval(countdownInterval);
 		if (toastTimeout) clearTimeout(toastTimeout);
@@ -365,17 +399,20 @@
 					<span class="progress" aria-hidden="true">
 						{#each grid as _, i (i)}
 							<i
-								class:done={i < currentRowIndex}
-								class:next={gameState.gameStatus === 'playing' && i === currentRowIndex}
+								class={{
+									done: i < displayedState.guesses.length,
+									next:
+										displayedState.gameStatus === 'playing' && i === displayedState.guesses.length
+								}}
 							></i>
 						{/each}
 					</span>
 				</span>
 			</div>
-			<Board {grid} {currentRowIndex} {shakeRow} {revealRow} />
+			<Board {grid} currentRowIndex={displayedState.guesses.length} {shakeRow} {revealRow} />
 		</div>
-		{#if gameState.gameStatus === 'playing'}
-			<Keyboard {keyStates} onKey={handleKey} />
+		{#if displayedState.gameStatus === 'playing'}
+			<Keyboard {keyStates} {previousKeys} onKey={handleKey} />
 		{:else}
 			<div class="end">
 				<strong>
@@ -515,8 +552,7 @@
 								<span class="dist-index">{i + 1}</span>
 								<div class="dist-bar-track">
 									<div
-										class="dist-bar"
-										class:dist-bar-today={todayAttempt === i + 1}
+										class={['dist-bar', { 'dist-bar-today': todayAttempt === i + 1 }]}
 										style="width: {count === 0 ? 0 : Math.round((count / distributionMax) * 100)}%"
 									>
 										<span class="dist-count">{count}</span>

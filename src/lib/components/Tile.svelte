@@ -102,23 +102,41 @@
 		color: var(--muted);
 	}
 	[data-state='tbd'] {
-		animation: press-letter 0.14s ease-out;
+		animation: stamp 180ms ease-out;
 	}
-	.animate {
-		animation: settle var(--reveal-duration) ease-out calc(var(--index) * var(--reveal-stagger))
-			backwards;
+	/* The page times the reveal from the second letter, at index 1. */
+	.animate:not(:first-child) {
+		animation: turn var(--reveal-duration) ease-in-out
+			calc((var(--index) - 1) * var(--reveal-stagger)) backwards;
 	}
-	@keyframes press-letter {
+	@keyframes stamp {
 		from {
-			transform: translateY(-2px);
-			box-shadow: 0 3px var(--highlight);
+			transform: translateY(-6px) scale(1.09);
+		}
+		65% {
+			transform: translateY(2px) scale(0.96);
 		}
 	}
-	@keyframes settle {
-		from {
-			transform: scale(0.93);
+	@keyframes turn {
+		0%,
+		49% {
 			background: var(--paper);
+			box-shadow: inset 0 0 0 1.5px var(--outline);
 			color: var(--ink);
+			border-radius: 12%;
+		}
+		0%,
+		100% {
+			transform: perspective(350px) rotateX(0);
+		}
+		49% {
+			transform: perspective(350px) rotateX(-90deg);
+		}
+		50% {
+			transform: perspective(350px) rotateX(90deg);
+		}
+		84% {
+			transform: perspective(350px) rotateX(-9deg);
 		}
 	}
 </style>

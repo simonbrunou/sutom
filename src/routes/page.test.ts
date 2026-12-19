@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
@@ -37,6 +38,7 @@ let imports: Deferred[];
 let importText: Mock<() => Promise<string>>;
 
 const solution = getDailyWord(ANSWER_WORDS);
+const revealDuration = 400 + (solution.length - 2) * 105;
 // A full row that is not the solution, so a submitted guess leaves the game playing.
 const guess = solution[0] + 'Z'.repeat(solution.length - 1);
 
@@ -94,6 +96,8 @@ describe('game controls', () => {
 			await typeRow(solution);
 			await pressEnter();
 			await vi.advanceTimersByTimeAsync(0);
+			expect(screen.queryByText('Voir mes statistiques')).toBeNull();
+			await vi.advanceTimersByTimeAsync(revealDuration);
 			await fireEvent.click(screen.getByRole('button', { name: 'Voir mes statistiques' }));
 			await fireEvent.click(screen.getByLabelText('Fermer'));
 			expect(screen.queryByRole('dialog')).toBeNull();
@@ -123,6 +127,107 @@ describe('game controls', () => {
 		expect(text).toContain('1/6\n\n' + '🟦'.repeat(solution.length));
 		expect(text).not.toContain(solution);
 	});
+});
+
+describe('guess reveal', () => {
+	const word = solution.slice(0, -1) + (solution.endsWith('Z') ? 'Y' : 'Z');
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	async function submitWord() {
+		imports[0].resolve(word);
+		await typeRow(word);
+		await pressEnter();
+		await vi.advanceTimersByTimeAsync(0);
+	}
+
+	it('saves immediately but defers hints and keys for the reveal duration', async () => {
+		render(Page);
+		await submitWord();
+		expect(savedGame().guesses).toEqual([word]);
+		const key = screen.getByTestId(`key-${word[1]}`);
+		await vi.advanceTimersByTimeAsync(revealDuration - 1);
+		expect(key).toHaveAccessibleName(word[1]);
+		expect(screen.queryByLabelText(/, indice$/)).toBeNull();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(key).toHaveAccessibleName(`${word[1]}, bien placée`);
+		expect(screen.getAllByLabelText(/, indice$/)).toHaveLength(word.length - 2);
+	});
+
+	it('marks newly scored keys for animation and skips restored and unchanged keys', async () => {
+		const { unmount } = render(Page);
+		await submitWord();
+		await vi.advanceTimersByTimeAsync(revealDuration);
+		const key = () => screen.getByTestId(`key-${word[1]}`);
+		expect(key()).toHaveClass('key-changed');
+		await unmount();
+		render(Page);
+		expect(key()).toHaveAccessibleName(`${word[1]}, bien placée`);
+		expect(key()).not.toHaveClass('key-changed');
+		await submitWord();
+		await vi.advanceTimersByTimeAsync(revealDuration);
+		expect(key()).not.toHaveClass('key-changed');
+	});
+
+	it('keeps a letter typed during the reveal past its scheduled end', async () => {
+		render(Page);
+		await submitWord();
+		await fireEvent.click(screen.getByTestId('key-A'));
+		expect(screen.getByLabelText('A, en attente')).toBeVisible();
+		await vi.advanceTimersByTimeAsync(revealDuration);
+		expect(savedGame().currentGuess).toBe(solution[0] + 'A');
+	});
+
+	function stubReducedMotion(initial: boolean) {
+		const motion = Object.assign(new EventTarget(), { matches: initial });
+		vi.stubGlobal('matchMedia', (query: string) =>
+			query.includes('prefers-reduced-motion')
+				? motion
+				: Object.assign(new EventTarget(), { matches: false })
+		);
+		return async (matches: boolean) => {
+			motion.matches = matches;
+			motion.dispatchEvent(new Event('change'));
+			await tick();
+		};
+	}
+
+	it('follows changes to reduced motion without reloading', async () => {
+		const setReducedMotion = stubReducedMotion(true);
+		render(Page);
+		await submitWord();
+		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
+
+		await setReducedMotion(false);
+		await submitWord();
+		expect(savedGame().guesses).toEqual([word, word]);
+		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
+
+		await setReducedMotion(true);
+		expect(screen.getByText('Essai 3 / 6')).toBeVisible();
+	});
+
+	it.each(['before', 'during', 'after'])(
+		'clears keyboard animation markers when reduced motion starts %s the reveal',
+		async (when) => {
+			const setReducedMotion = stubReducedMotion(when === 'before');
+			render(Page);
+			await submitWord();
+			if (when === 'after') await vi.advanceTimersByTimeAsync(revealDuration);
+			if (when !== 'before') await setReducedMotion(true);
+			await setReducedMotion(false);
+			const key = screen.getByTestId(`key-${word[1]}`);
+			expect(key).toHaveAccessibleName(`${word[1]}, bien placée`);
+			expect(key).not.toHaveClass('key-changed');
+		}
+	);
 });
 
 describe('home page guess check', () => {
