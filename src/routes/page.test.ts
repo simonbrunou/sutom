@@ -94,6 +94,8 @@ describe('game controls', () => {
 			await typeRow(solution);
 			await pressEnter();
 			await vi.advanceTimersByTimeAsync(0);
+			expect(screen.queryByText('Voir mes statistiques')).toBeNull();
+			await vi.advanceTimersByTimeAsync(1100);
 			await fireEvent.click(screen.getByRole('button', { name: 'Voir mes statistiques' }));
 			await fireEvent.click(screen.getByLabelText('Fermer'));
 			expect(screen.queryByRole('dialog')).toBeNull();
@@ -122,6 +124,68 @@ describe('game controls', () => {
 		const { text } = share.mock.calls[0][0];
 		expect(text).toContain('1/6\n\n' + '🟦'.repeat(solution.length));
 		expect(text).not.toContain(solution);
+	});
+});
+
+describe('guess reveal', () => {
+	const word = solution.slice(0, -1) + (solution.endsWith('Z') ? 'Y' : 'Z');
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	async function submitWord() {
+		imports[0].resolve(word);
+		await typeRow(word);
+		await pressEnter();
+		await vi.advanceTimersByTimeAsync(0);
+	}
+
+	it('saves immediately but defers hints and keys for the reveal duration', async () => {
+		render(Page);
+		await submitWord();
+		expect(savedGame().guesses).toEqual([word]);
+		const key = screen.getByTestId(`key-${word[1]}`);
+		const duration = 400 + (word.length - 2) * 105;
+		await vi.advanceTimersByTimeAsync(duration - 1);
+		expect(key).toHaveAccessibleName(word[1]);
+		expect(screen.queryByLabelText(/, indice$/)).toBeNull();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(key).toHaveAccessibleName(`${word[1]}, bien placée`);
+		expect(screen.getAllByLabelText(/, indice$/)).toHaveLength(word.length - 2);
+	});
+
+	it('accepts the next letter during the reveal without losing it when the timer expires', async () => {
+		render(Page);
+		await submitWord();
+		await fireEvent.click(screen.getByTestId('key-A'));
+		expect(screen.getByLabelText('A, en attente')).toBeVisible();
+		await vi.advanceTimersByTimeAsync(1100);
+		expect(savedGame().currentGuess).toBe(solution[0] + 'A');
+	});
+
+	it('skips the delay with reduced motion unless the player opts in', async () => {
+		vi.stubGlobal('matchMedia', (query: string) =>
+			Object.assign(new EventTarget(), { matches: query.includes('prefers-reduced-motion') })
+		);
+		render(Page);
+		await submitWord();
+		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
+		await fireEvent.click(screen.getByLabelText('Règles du jeu'));
+		const option = screen.getByRole('checkbox', { name: /Animer les lettres/ });
+		expect(option).not.toBeChecked();
+		await fireEvent.click(option);
+		await fireEvent.click(screen.getByLabelText('Fermer'));
+		await submitWord();
+		expect(savedGame().guesses).toEqual([word, word]);
+		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
+		await vi.advanceTimersByTimeAsync(1100);
+		expect(screen.getByText('Essai 3 / 6')).toBeVisible();
 	});
 });
 

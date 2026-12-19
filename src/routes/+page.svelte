@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		createInitialState,
 		addLetter,
@@ -24,9 +25,13 @@
 	// localStorage is absent (prerender), then reads the real values on the client.
 	let stats = $state(loadStats());
 	let shakeRow = $state(-1);
-	const revealStagger = 45;
-	const revealDuration = 230;
-	let revealRow = $state(-1);
+	const revealStagger = 105;
+	const revealDuration = 400;
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	let animateTiles = $state(false);
+	const motionEnabled = $derived(!reducedMotion.current || animateTiles);
+	let beforeReveal = $state<GameState>();
+	let revealTimeout: ReturnType<typeof setTimeout> | undefined;
 	let toastMessage = $state('');
 	let toastVisible = $state(false);
 	let toastVariant = $state<'default' | 'success' | 'error' | 'info'>('default');
@@ -41,8 +46,15 @@
 	// key until the guess on the row has been checked.
 	let checkingGuess = false;
 
-	const grid = $derived(getGridData(gameState));
-	const keyStates = $derived(getKeyboardState(gameState.guesses, gameState.solution));
+	// Save immediately, but keep the previous keyboard and hints during the reveal.
+	const visible = $derived(beforeReveal ?? gameState);
+	const revealRow = $derived(beforeReveal ? beforeReveal.guesses.length : -1);
+	const grid = $derived.by(() => {
+		const rows = getGridData(visible);
+		if (beforeReveal) rows[revealRow] = getGridData(gameState)[revealRow];
+		return rows;
+	});
+	const keyStates = $derived(getKeyboardState(visible.guesses, visible.solution));
 	const currentRowIndex = $derived(gameState.guesses.length);
 	const dayFormat = new Intl.DateTimeFormat('fr-FR', {
 		weekday: 'long',
@@ -54,11 +66,11 @@
 	const distributionMax = $derived(Math.max(1, ...stats.distribution));
 	const todayAttempt = $derived(gameState.gameStatus === 'won' ? gameState.guesses.length : -1);
 	const pageTitle = $derived(
-		gameState.gameStatus === 'won'
+		visible.gameStatus === 'won'
 			? 'Gagné !'
-			: gameState.gameStatus === 'lost'
+			: visible.gameStatus === 'lost'
 				? 'Perdu'
-				: `Essai ${gameState.guesses.length + 1} / ${gameState.maxAttempts}`
+				: `Essai ${visible.guesses.length + 1} / ${visible.maxAttempts}`
 	);
 
 	// Precomputed confetti bits so we don't re-randomize on each render
@@ -92,8 +104,14 @@
 	}
 
 	function openStats() {
+		finishReveal();
 		clearTimeout(statsTimeout);
 		showStats = true;
+	}
+
+	function finishReveal() {
+		clearTimeout(revealTimeout);
+		beforeReveal = undefined;
 	}
 
 	function formatDateFR(date: Date): string {
@@ -155,7 +173,7 @@
 
 		const todayWord = getDailyWord(ANSWER_WORDS);
 		if (todayWord !== gameState.solution) {
-			revealRow = -1;
+			finishReveal();
 			gameState = createInitialState(todayWord);
 		}
 	}
@@ -190,9 +208,13 @@
 			setTimeout(() => (shakeRow = -1), 600);
 			return;
 		}
-		revealRow = currentRowIndex;
+		// The first letter is given, so staggering starts at the second letter.
+		const animDelay = motionEnabled ? (solution.length - 2) * revealStagger + revealDuration : 0;
+		if (animDelay) {
+			beforeReveal = gameState;
+			revealTimeout = setTimeout(finishReveal, animDelay);
+		}
 		gameState = submitGuess(gameState);
-		const animDelay = (solution.length - 1) * revealStagger + revealDuration;
 
 		if (gameState.gameStatus === 'playing') {
 			haptic(15);
@@ -225,6 +247,7 @@
 
 	function handleKey(key: string) {
 		if (gameState.gameStatus !== 'playing' || checkingGuess) return;
+		if (beforeReveal) finishReveal();
 
 		if (key === 'ENTER') {
 			if (gameState.currentGuess.length < gameState.solution.length) {
@@ -307,6 +330,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(revealTimeout);
 		clearTimeout(statsTimeout);
 		if (countdownInterval) clearInterval(countdownInterval);
 		if (toastTimeout) clearTimeout(toastTimeout);
@@ -345,6 +369,7 @@
 
 <div
 	class="game-container"
+	data-animate-tiles={animateTiles ? '' : undefined}
 	style:--letters={gameState.solution.length}
 	style:--reveal-stagger="{revealStagger}ms"
 	style:--reveal-duration="{revealDuration}ms"
@@ -365,16 +390,18 @@
 					<span class="progress" aria-hidden="true">
 						{#each grid as _, i (i)}
 							<i
-								class:done={i < currentRowIndex}
-								class:next={gameState.gameStatus === 'playing' && i === currentRowIndex}
+								class={{
+									done: i < visible.guesses.length,
+									next: visible.gameStatus === 'playing' && i === visible.guesses.length
+								}}
 							></i>
 						{/each}
 					</span>
 				</span>
 			</div>
-			<Board {grid} {currentRowIndex} {shakeRow} {revealRow} />
+			<Board {grid} currentRowIndex={visible.guesses.length} {shakeRow} {revealRow} />
 		</div>
-		{#if gameState.gameStatus === 'playing'}
+		{#if visible.gameStatus === 'playing'}
 			<Keyboard {keyStates} onKey={handleKey} />
 		{:else}
 			<div class="end">
@@ -432,6 +459,12 @@
 				Les lettres bien placées servent d’indices à l’essai suivant. Retapez-les, sauf la première.
 			</p>
 			<p>Le point sert de repère temporaire. Effacez-le avant de valider.</p>
+			{#if reducedMotion.current}
+				<label class="motion-option">
+					<input type="checkbox" bind:checked={animateTiles} />
+					Animer les lettres jusqu’au rechargement
+				</label>
+			{/if}
 			<p class="rules-note">Un nouveau mot vous attend chaque jour à minuit.</p>
 		</div>
 	</Modal>
@@ -515,8 +548,7 @@
 								<span class="dist-index">{i + 1}</span>
 								<div class="dist-bar-track">
 									<div
-										class="dist-bar"
-										class:dist-bar-today={todayAttempt === i + 1}
+										class={['dist-bar', { 'dist-bar-today': todayAttempt === i + 1 }]}
 										style="width: {count === 0 ? 0 : Math.round((count / distributionMax) * 100)}%"
 									>
 										<span class="dist-count">{count}</span>
@@ -699,6 +731,19 @@
 	}
 	.rules {
 		line-height: 1.5;
+	}
+	.motion-option {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 44px;
+		cursor: pointer;
+	}
+	.motion-option input {
+		width: 20px;
+		height: 20px;
+		flex: none;
+		accent-color: var(--accent);
 	}
 	.rules-section {
 		display: grid;

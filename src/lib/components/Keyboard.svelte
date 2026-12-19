@@ -120,6 +120,16 @@
 		background: var(--absent);
 		color: var(--muted);
 	}
+	.key-correct,
+	.key-misplaced,
+	.key-absent {
+		animation: key-in 200ms var(--ease-out);
+	}
+	@keyframes key-in {
+		from {
+			transform: translateY(3px);
+		}
+	}
 	.key:active {
 		transform: translateY(2px);
 		box-shadow: none;
