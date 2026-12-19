@@ -185,28 +185,49 @@ describe('guess reveal', () => {
 		expect(savedGame().currentGuess).toBe(solution[0] + 'A');
 	});
 
-	it('follows changes to reduced motion without reloading', async () => {
-		const motion = Object.assign(new EventTarget(), { matches: true });
+	function stubReducedMotion(initial: boolean) {
+		const motion = Object.assign(new EventTarget(), { matches: initial });
 		vi.stubGlobal('matchMedia', (query: string) =>
 			query.includes('prefers-reduced-motion')
 				? motion
 				: Object.assign(new EventTarget(), { matches: false })
 		);
+		return async (matches: boolean) => {
+			motion.matches = matches;
+			motion.dispatchEvent(new Event('change'));
+			await tick();
+		};
+	}
+
+	it('follows changes to reduced motion without reloading', async () => {
+		const setReducedMotion = stubReducedMotion(true);
 		render(Page);
 		await submitWord();
 		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
 
-		motion.matches = false;
-		motion.dispatchEvent(new Event('change'));
+		await setReducedMotion(false);
 		await submitWord();
 		expect(savedGame().guesses).toEqual([word, word]);
 		expect(screen.getByText('Essai 2 / 6')).toBeVisible();
 
-		motion.matches = true;
-		motion.dispatchEvent(new Event('change'));
-		await tick();
+		await setReducedMotion(true);
 		expect(screen.getByText('Essai 3 / 6')).toBeVisible();
 	});
+
+	it.each(['before', 'during', 'after'])(
+		'clears keyboard animation markers when reduced motion starts %s the reveal',
+		async (when) => {
+			const setReducedMotion = stubReducedMotion(when === 'before');
+			render(Page);
+			await submitWord();
+			if (when === 'after') await vi.advanceTimersByTimeAsync(revealDuration);
+			if (when !== 'before') await setReducedMotion(true);
+			await setReducedMotion(false);
+			const key = screen.getByTestId(`key-${word[1]}`);
+			expect(key).toHaveAccessibleName(`${word[1]}, bien placée`);
+			expect(key).not.toHaveClass('key-changed');
+		}
+	);
 });
 
 describe('home page guess check', () => {

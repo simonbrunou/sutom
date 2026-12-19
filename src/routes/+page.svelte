@@ -114,7 +114,10 @@
 	}
 
 	$effect(() => {
-		if (reducedMotion.current) finishReveal();
+		if (reducedMotion.current) {
+			previousKeys = undefined;
+			finishReveal();
+		}
 	});
 
 	function formatDateFR(date: Date): string {
@@ -216,8 +219,8 @@
 		const animDelay = reducedMotion.current
 			? 0
 			: (solution.length - 2) * revealStagger + revealDuration;
-		previousKeys = keyStates;
 		if (animDelay) {
+			previousKeys = keyStates;
 			beforeReveal = gameState;
 			revealTimeout = setTimeout(finishReveal, animDelay);
 		}
