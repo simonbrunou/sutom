@@ -44,7 +44,8 @@ fn resume_yesterday(today: &mut Page, rollover: bool) {
 fn retry_today(tab: &mut Page, retry_first: bool, expected_games: u32) {
     let previous = tab.state();
     tab.in_another_tab(|today| {
-        today.init(NEXT_MIDNIGHT);
+        // Keep the reload on January 2 in both Paris and UTC.
+        today.init("window.now = Date.parse('2024-01-02T11:00:00Z')");
         let denial = today.call(
             "Page.addScriptToEvaluateOnNewDocument",
             json!({"source":deny_reads("sutom-state")}),
