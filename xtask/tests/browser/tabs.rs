@@ -131,6 +131,131 @@ fn win_without_storage() -> Page {
 }
 
 #[test]
+fn retrying_a_finish_preserves_the_next_puzzles_draft_or_result() {
+    for finish in [false, true] {
+        for retry_first in [false, true] {
+            let mut page = win_without_storage();
+            page.advance(100);
+            page.in_another_tab(|other| {
+                other.init(NEXT_MIDNIGHT);
+                other.media(false, true);
+                other.open();
+                if finish {
+                    win(other, "ictime");
+                } else {
+                    other.type_letters("ic");
+                }
+            });
+            page.eval("window.denied = false");
+            let next = page.state();
+            assert_eq!(next["solution"], "VICTIME");
+            if finish {
+                assert_eq!(next["gameStatus"], "won");
+            } else {
+                assert_eq!(next["currentGuess"], "VIC");
+            }
+            if retry_first {
+                page.advance(1100);
+                assert_eq!(page.state(), next);
+            }
+            page.eval(NEXT_MIDNIGHT);
+            page.advance(1100);
+            assert_eq!(page.state(), next);
+            if !finish {
+                page.key("t");
+                assert_eq!(page.state()["currentGuess"], "VICT");
+            }
+        }
+    }
+}
+
+fn win_in_both_tabs(identical: bool) -> Page {
+    let mut page = win_without_storage();
+    page.in_another_tab(|other| {
+        other.media(false, true);
+        other.open();
+        if !identical {
+            other.type_letters("alep");
+            other.key("Enter");
+            other.wait("document.title.startsWith('Essai 2')");
+        }
+        win(other, "alle");
+    });
+    page.eval(
+        r#"
+        window.actions = [];
+        navigator.share = ({text}) => new Promise((_, reject) => {
+            actions.push('share');
+            window.shared = text;
+            window.fail = () => reject(Error('unavailable'));
+        });
+        Object.defineProperty(navigator,'clipboard',{value:{
+            writeText: async text => { actions.push('copy'); window.copied = text; }
+        }});
+    "#,
+    );
+    page
+}
+
+fn recover_storage(page: &mut Page, tick_first: bool) {
+    page.eval("window.denied = false");
+    if tick_first {
+        page.advance(1100);
+    }
+}
+
+#[test]
+fn a_share_click_after_recovery_requires_the_displayed_result() {
+    for identical in [false, true] {
+        for tick_first in [false, true] {
+            let mut page = win_in_both_tabs(identical);
+            recover_storage(&mut page, tick_first);
+            page.click(".share-link");
+            if !identical && !tick_first {
+                // This click discovered a different score. Require a fresh click.
+                assert_eq!(page.eval("actions"), json!([]));
+                page.click(".share-link");
+            }
+            assert_eq!(page.eval("actions"), json!(["share"]));
+            page.eval("fail()");
+            assert_eq!(page.eval("actions"), json!(["share", "copy"]));
+            assert_eq!(page.eval("shared === copied"), true);
+            assert_eq!(
+                page.eval("copied.split('\\n')[1]"),
+                if identical { "1/6" } else { "2/6" }
+            );
+            assert_eq!(
+                page.eval("JSON.parse(localStorage['sutom-stats']).played"),
+                5
+            );
+        }
+    }
+}
+
+#[test]
+fn recovery_during_sharing_keeps_the_fallback_only_for_the_same_guesses() {
+    for identical in [false, true] {
+        for tick_first in [false, true] {
+            let mut page = win_in_both_tabs(identical);
+            page.click(".share-link");
+            assert_eq!(page.eval("actions"), json!(["share"]));
+            recover_storage(&mut page, tick_first);
+            page.eval("fail()");
+            if identical {
+                assert_eq!(page.eval("actions"), json!(["share", "copy"]));
+                assert_eq!(page.eval("shared === copied"), true);
+            } else {
+                assert_eq!(page.eval("actions"), json!(["share"]));
+            }
+            assert_eq!(
+                page.eval("JSON.parse(localStorage['sutom-stats']).played"),
+                5
+            );
+        }
+    }
+}
+
+#[test]
 fn storage_recovery_combines_prior_games_and_unwritten_wins_without_duplicates() {
     for other_won in [false, true] {
         let mut page = win_without_storage();

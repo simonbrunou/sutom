@@ -4,7 +4,7 @@ mod puzzle;
 pub use puzzle::{GuessList, answer, day_index};
 
 mod game;
-pub use game::{ATTEMPTS, Game, Reject, Status};
+pub use game::{ATTEMPTS, FinishRecovery, Game, Reject, Status};
 
 mod feedback;
 pub use feedback::{Feedback, Mark, Tile};

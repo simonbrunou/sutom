@@ -15,7 +15,9 @@ use dialog::{Dialog, Panel};
 use dom::{by_id, show, text};
 use gloo_timers::callback::Timeout;
 use std::cell::RefCell;
-use sutom_game::{Change, Game, GuessList, Key, Reject, Session, StatsHistory, Status};
+use sutom_game::{
+    Change, FinishRecovery, Game, GuessList, Key, Reject, Session, StatsHistory, Status,
+};
 use wasm_bindgen::prelude::*;
 
 thread_local! {
@@ -121,13 +123,8 @@ impl App {
 
     fn tick(&mut self) {
         let now = self.update_clock();
-        if self.session.game().day() != now.day
-            || self.dialog.is_open()
-            || self.provisional
-            || self.stats.has_pending()
-        {
-            self.sync_day(now.day);
-        }
+        let refresh = self.dialog.is_open() || self.provisional || self.stats.has_pending();
+        self.sync_day(now.day, refresh);
     }
 
     fn update_clock(&self) -> Clock {
@@ -141,7 +138,7 @@ impl App {
     fn prepare_share(&mut self) -> Option<ShareRequest> {
         let generation = self.puzzle_generation;
         let now = self.update_clock();
-        self.sync_day(now.day);
+        self.sync_day(now.day, true);
         if generation != self.puzzle_generation {
             return None;
         }
@@ -171,35 +168,31 @@ impl App {
     // allow that action to save if it could read the previous value.
     fn sync_game(&mut self) -> bool {
         let now = self.update_clock();
-        self.sync_day(now.day)
+        self.sync_day(now.day, true)
     }
 
-    fn sync_day(&mut self, day: i32) -> bool {
+    fn sync_day(&mut self, day: i32, refresh: bool) -> bool {
+        let rollover = self.session.game().day() != day;
+        if !rollover && !refresh {
+            return false;
+        }
         let state = storage::state();
         let readable = state.is_ok();
         let previous = self.stats.totals().clone();
         if let Ok(Some(raw)) = &state {
             self.stats.recover_game(raw);
         }
-        if self.session.game().day() != day {
+        if rollover {
             self.session
                 .replace_game(storage::load_or_start(day, state));
             self.apply_game_change(readable);
             return readable;
         }
-        if let Ok(raw) = state {
-            let saved = raw.as_deref().and_then(|raw| Game::restore(day, raw));
-            if self.provisional {
-                if let Some(result) = saved.filter(|g| g.status() != Status::Playing) {
-                    self.session.replace_game(result);
-                    self.apply_game_change(true);
-                    return true;
-                }
-                self.provisional = !storage::write(storage::STATE, &self.session.game().save());
-            } else if saved.is_some_and(|game| self.session.adopt_completed(game)) {
-                self.apply_game_change(true);
-                return true;
-            }
+        if let Ok(raw) = state
+            && self.adopt_saved_result(raw.as_deref())
+        {
+            self.apply_game_change(true);
+            return true;
         }
         if self.dialog.is_open() || self.stats.has_pending() {
             self.update_stats(readable && !self.provisional);
@@ -209,6 +202,28 @@ impl App {
             }
         }
         readable
+    }
+
+    // Only a different board invalidates a share already in progress.
+    fn adopt_saved_result(&mut self, raw: Option<&str>) -> bool {
+        let current = self.session.game();
+        if !self.provisional {
+            return raw
+                .and_then(|s| Game::restore(current.day(), s))
+                .is_some_and(|game| self.session.adopt_completed(game));
+        }
+        match current.finish_recovery(raw) {
+            FinishRecovery::Adopt(result) => {
+                self.session.replace_game(result);
+                return true;
+            }
+            FinishRecovery::Confirmed => self.provisional = false,
+            FinishRecovery::OtherPuzzle => {}
+            FinishRecovery::Save => {
+                self.provisional = !storage::write(storage::STATE, &current.save())
+            }
+        }
+        false
     }
 
     fn press(&mut self, key: Key) {

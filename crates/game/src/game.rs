@@ -18,7 +18,7 @@ pub enum Reject {
     Finished,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Game {
     day: i32,
     guesses: Vec<String>,
@@ -100,3 +100,4 @@ impl Game {
 }
 
 mod save;
+pub use save::FinishRecovery;

@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use sutom_game::{Game, GuessList, Stats, StatsHistory, Status};
+use sutom_game::{FinishRecovery, Game, GuessList, Stats, StatsHistory, Status};
 
 fn saved() -> Value {
     json!({"solution":"SALLE","guesses":["SALEP"],"currentGuess":"S.","gameStatus":"playing","maxAttempts":6})
@@ -73,6 +73,42 @@ fn finished(day: i32, won: bool) -> Game {
         "solution":solution, "guesses":if won {vec![miss,solution.to_owned()]} else {vec![miss;6]},
         "currentGuess":"", "gameStatus":if won {"won"} else {"lost"}, "maxAttempts":6
     }).to_string()).unwrap()
+}
+
+#[test]
+fn retrying_a_finish_distinguishes_other_puzzles_from_invalid_saves() {
+    let local = finished(0, true);
+    for game in [Game::new(1), finished(2, false), finished(-1, true)] {
+        assert_eq!(
+            local.finish_recovery(Some(&game.save())),
+            FinishRecovery::OtherPuzzle
+        );
+    }
+    let mut broken = serde_json::from_str::<Value>(&finished(1, true).save()).unwrap();
+    broken["guesses"] = json!([]);
+    for raw in [
+        None,
+        Some("{"),
+        Some(broken.to_string().as_str()),
+        Some(&Game::new(0).save()),
+    ] {
+        assert_eq!(local.finish_recovery(raw), FinishRecovery::Save);
+    }
+}
+
+#[test]
+fn a_recovered_finish_confirms_the_same_rows_and_adopts_a_different_result() {
+    let local = finished(0, true);
+    let lowercase = local.save().replace("SXXXX", "sxxxx");
+    assert_eq!(
+        local.finish_recovery(Some(&lowercase)),
+        FinishRecovery::Confirmed
+    );
+    let loss = finished(0, false);
+    assert_eq!(
+        local.finish_recovery(Some(&loss.save())),
+        FinishRecovery::Adopt(loss)
+    );
 }
 
 #[test]
