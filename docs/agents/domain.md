@@ -16,7 +16,9 @@ Use [these terms](../../GLOSSARY.md) when describing a change. The reference rel
 
 `cargo xtask browser --list` prints the scenario names. Each group below is a filter for `cargo xtask browser`. [Page](../../xtask/src/browser.rs) starts a clean Chromium profile. Use `Page::scenario()` for a fixed Paris clock and `in_another_tab` for a second clock with shared storage.
 
-For timing tests, pause timers with `page.pause()`. Set `window.now` to change the date and call `page.advance(ms)` to run timers. Network responses can still arrive. [Hold the guess list](../../xtask/tests/browser/dictionary.rs) or finish a real guess before changing the date. Wait for the observable result of one action before testing the next, unless their order is the behavior under test.
+After `page.open()`, use `page.pause_after_dictionary()` to wait for the full guess list before pausing timers. To test a pending download, start with [`waiting()`](../../xtask/tests/browser/dictionary.rs), call `page.pause()` and release the response with `page.eval("finishDownload()")` when the test needs it.
+
+Set `window.now` to change the date and call `page.advance(ms)` to run timers. Network responses can still arrive while timers are paused. Wait for the observable result of one action before testing the next, unless their order is the behavior under test.
 
 | Group | Contract |
 | --- | --- |
