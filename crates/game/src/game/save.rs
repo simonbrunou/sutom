@@ -42,20 +42,22 @@ impl Game {
         Self::from_save(day, serde_json::from_str(raw).ok()?)
     }
 
-    /// An undated result can correct a pending game with the same solution.
-    /// The word repeats, so it cannot establish a new date on its own.
-    pub(crate) fn recovered_completion(raw: &str, pending: &[Self]) -> Option<Self> {
+    /// An undated board must agree with today's restore. Only look for
+    /// another matching day if today's puzzle has a different answer.
+    pub(crate) fn recovered_completion(raw: &str, today: i32, pending: &[Self]) -> Option<Self> {
         let saved: Save = serde_json::from_str(raw).ok()?;
         if saved.game_status == Status::Playing {
             return None;
         }
-        let day = saved.completed_day_index.or_else(|| {
-            pending
+        let day = match saved.completed_day_index {
+            Some(day) => day,
+            None if saved.solution == answer(today) => today,
+            None => pending
                 .iter()
                 .rev()
                 .find(|game| game.solution() == saved.solution)
-                .map(Self::day)
-        })?;
+                .map(Self::day)?,
+        };
         Self::from_save(day, saved)
     }
 

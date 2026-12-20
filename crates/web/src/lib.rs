@@ -74,6 +74,7 @@ struct App {
     // The clock can leave an index and return to it during a native share.
     puzzle_generation: u64,
     stats: StatsHistory,
+    boards: storage::Boards,
     // Recheck the board before committing an unverified local result.
     provisional: bool,
     board: Board,
@@ -84,17 +85,19 @@ struct App {
 impl App {
     fn new() -> Self {
         let day = Clock::now().day;
-        let state = storage::state();
+        let mut boards = storage::Boards::default();
+        let state = boards.read();
         let mut stats = StatsHistory::default();
         if let Ok(Some(raw)) = &state {
             stats.recover_game(raw, day);
         }
-        let game = storage::load_or_start(day, state);
+        let game = boards.load_or_start(day, state);
         Self {
             board: Board::new(game.solution().len()),
             session: Session::new(game, false),
             puzzle_generation: 0,
             stats,
+            boards,
             provisional: false,
             timers: Timers::default(),
             dialog: Dialog::default(),
@@ -188,7 +191,7 @@ impl App {
         if !rollover && !refresh {
             return false;
         }
-        let state = storage::state();
+        let state = self.boards.read();
         let readable = state.is_ok();
         let previous = self.stats.totals().clone();
         if let Ok(Some(raw)) = &state {
@@ -196,7 +199,7 @@ impl App {
         }
         if rollover {
             self.session
-                .replace_game(storage::load_or_start(day, state));
+                .replace_game(self.boards.load_or_start(day, state));
             self.apply_game_change(readable);
             return readable;
         }
@@ -226,6 +229,7 @@ impl App {
                 .and_then(|s| Game::restore(current.day(), s))
                 .is_some_and(|game| self.session.adopt_completed(game));
             return if adopted {
+                self.boards.normalize(self.session.game(), raw);
                 BoardSync::Replaced
             } else {
                 BoardSync::Unchanged
@@ -233,6 +237,7 @@ impl App {
         }
         match current.finish_recovery(raw) {
             FinishRecovery::Adopt(result) => {
+                self.boards.normalize(&result, raw);
                 self.session.replace_game(result);
                 return BoardSync::Replaced;
             }
@@ -242,8 +247,10 @@ impl App {
             FinishRecovery::Save if !storage::write(storage::STATE, &current.save()) => {
                 return BoardSync::Unavailable;
             }
-            FinishRecovery::Confirmed | FinishRecovery::Save => self.provisional = false,
+            FinishRecovery::Confirmed => self.boards.normalize(current, raw),
+            FinishRecovery::Save => {}
         }
+        self.provisional = false;
         BoardSync::Unchanged
     }
 

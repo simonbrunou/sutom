@@ -272,6 +272,27 @@ fn an_undated_board_only_corrects_an_existing_pending_result() {
 }
 
 #[test]
+fn an_undated_finish_matches_today_before_a_pending_repeat_of_the_word() {
+    for won in [true, false] {
+        let earlier = finished(0, won);
+        let repeated = finished(2536, !won);
+        assert_eq!(earlier.solution(), repeated.solution());
+        let mut legacy: Value = serde_json::from_str(&earlier.save()).unwrap();
+        legacy.as_object_mut().unwrap().remove("completedDayIndex");
+        let raw = legacy.to_string();
+        let mut history = StatsHistory::default();
+        history.record(&repeated);
+        for _ in 0..2 {
+            history.recover_game(&raw, 0);
+            history.record(&Game::restore(0, &raw).unwrap());
+            assert_eq!(history.totals().played(), 2);
+            assert_eq!(history.totals().win_percent(), 50);
+            assert_eq!(history.totals().current_streak(), u32::from(!won));
+        }
+    }
+}
+
+#[test]
 fn only_a_valid_earlier_completion_can_add_a_missing_result() {
     let mut history = StatsHistory::default();
     let mut draft = saved();

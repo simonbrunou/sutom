@@ -115,7 +115,7 @@ impl StatsHistory {
     /// A board can reach storage before its statistics. Recover earlier
     /// results in day order before recording today or replacing the board.
     pub fn recover_game(&mut self, raw: &str, today: i32) {
-        let Some(game) = Game::recovered_completion(raw, &self.pending) else {
+        let Some(game) = Game::recovered_completion(raw, today, &self.pending) else {
             return;
         };
         if !self.saved.can_record(&game) {
