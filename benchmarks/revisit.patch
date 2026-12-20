@@ -1,0 +1,12 @@
+--- a/crates/web/src/lib.rs
++++ b/crates/web/src/lib.rs
+@@ -74,3 +74,3 @@
+             session: Session::new(game, false),
+-            puzzle_generation: 0,
++            puzzle_generation: day as u64,
+             stats: storage::stats().unwrap_or_default(),
+@@ -119,3 +119,3 @@
+         if self.session.game().day() != now.day {
+-            self.puzzle_generation += 1;
++            self.puzzle_generation = now.day as u64;
+             if let Some(saved) = storage::game(now.day) {

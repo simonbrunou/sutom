@@ -25,7 +25,7 @@ Inside `nix develop`, pick the shortest check that covers the behavior.
 | Check the phone, tablet and desktop layouts | `cargo xtask browser layout::` writes PNGs to `target/browser/` |
 | Run the checks before review | `cargo xtask check` |
 
-The [contributor guide](AGENTS.md) maps each change to its code and tests. The [repair exercises](docs/agents/evaluation.md) give people and coding agents the same starting bugs and acceptance checks.
+The [contributor guide](AGENTS.md) maps each change to its code and tests. The [evaluation guide](docs/agents/evaluation.md) includes six public repair exercises and a procedure for testing agents on private cases.
 
 ## Ship the static site
 

@@ -10,17 +10,22 @@ Use [these terms](../../GLOSSARY.md) when describing a change. The reference rel
 | Score exact matches first. Assign yellow tiles left to right while unmatched copies remain in the answer. A key keeps its strongest result. | [Scoring tests](../../crates/game/tests/play.rs) and [recorded rows](../../crates/game/tests/fixtures/66113bd.txt) |
 | Use the existing daily order and local clock, including daylight saving transitions. | [Schedule tests](../../crates/game/tests/schedule.rs) and [word data](../../data/README.md) |
 | During a reveal, save the new game immediately. The next keystroke finishes the reveal before applying the key. | [Session tests](../../crates/game/tests/session.rs) |
+| Round win rates and relative bar widths to the nearest whole percent. Round exact halves up. A player with 29 wins in 200 games sees 15%. | [Storage tests](../../crates/game/tests/storage.rs) and [statistics scenarios](../../xtask/tests/browser/results.rs) |
 
 ## Browser behavior
 
-`cargo xtask browser --list` prints the scenario names. Each group below is a filter for `cargo xtask browser`.
+`cargo xtask browser --list` prints the scenario names. Each group below is a filter for `cargo xtask browser`. [Page](../../xtask/src/browser.rs) starts a clean Chromium profile. Use `Page::scenario()` for a fixed Paris clock and `in_another_tab` for a second clock with shared storage.
+
+For timing tests, pause timers with `page.pause()`. Set `window.now` to change the date and call `page.advance(ms)` to run timers. Network responses can still arrive. [Hold the guess list](../../xtask/tests/browser/dictionary.rs) or finish a real guess before changing the date. Wait for the observable result of one action before testing the next, unless their order is the behavior under test.
 
 | Group | Contract |
 | --- | --- |
 | [`controls::`](../../xtask/tests/browser/controls.rs) | AZERTY, touch, physical keys, skip link, focus, theme overrides, reduced motion and active-row hints. The second tile starts the stagger. |
 | [`dictionary::`](../../xtask/tests/browser/dictionary.rs) | Mount the board before fetching guesses. Lock the draft on a pending submission. Retry a failed load on the next complete submission. Drop a pending guess at rollover. |
-| [`continuity::`](../../xtask/tests/browser/continuity.rs) | Restore valid saves before any writes. Keep play available when storage fails. Reset the board for a new puzzle and retain lifetime statistics. |
-| [`results::`](../../xtask/tests/browser/results.rs) | Record a result once. Opening statistics cancels an already scheduled visit. A win still waiting for the dictionary schedules its visit when the result arrives. Share a French date, score and tile colors. A cancelled share ends the action. On other failures try the clipboard, then a prompt. |
+| [`continuity::`](../../xtask/tests/browser/continuity.rs) | Restore valid saves before any writes. Keep play available when storage fails. If Share disappears at midnight while focused, move focus to Close. Return to the header statistics button when the original trigger is hidden. |
+| [`tabs::`](../../xtask/tests/browser/tabs.rs) | Keep a saved win or loss when an older tab acts. Refresh open statistics without replaying the result. Preserve the guess list, lifetime totals and a draft already started for the next puzzle. |
+| [`results::`](../../xtask/tests/browser/results.rs) | Record a result once. Opening statistics cancels an already scheduled visit. A win still waiting for the dictionary schedules its visit when the result arrives. A late win message must leave a copy confirmation visible. |
+| [`sharing::`](../../xtask/tests/browser/sharing.rs) | Share the French date at the click, the score and tile colors. Cancellation stops sharing. Other failures try the clipboard, then a prompt. A puzzle change stops further copies, prompts and confirmations, even after a return to the same index. A repeated index at the spring clock change keeps the share valid. |
 | [`layout::`](../../xtask/tests/browser/layout.rs) | Expose a labeled grid and controls. A dialog isolates the background. Check four answer lengths at four viewport sizes. |
 | [`package::`](../../xtask/tests/browser/package.rs) | Check the status, media type and content of the home page, WebAssembly, dictionary and French 404. See [the image test](release.md#test-a-local-image) to exercise Caddy. |
 
@@ -32,4 +37,8 @@ All three keys belong to the origin that serves the game.
 - `sutom-stats` stores `played`, `won`, `currentStreak`, `maxStreak`, `lastDayIndex` and six `distribution` counts. The last index starts at `null`. A day at or before that index cannot count again.
 - `sutom-theme` holds `light` or `dark`. Without a valid choice the page follows the system setting.
 
-The [storage tests](../../crates/game/tests/storage.rs) round-trip the original field names. Check game and statistics recovery independently. An ignored edit must leave another tab's saved result intact. Real edits in different tabs can still replace each other. A failed storage write can lose progress on reload.
+The [storage tests](../../crates/game/tests/storage.rs) round-trip the original field names. Check game and statistics recovery independently.
+
+A playing tab checks for a completed save before it handles a game key, processes a dictionary response or opens statistics. It also checks while a dialog is open. Treat a valid result like a reload. Drop any pending submission and reveal, use the newer totals and record the result only if needed. On a new day index, restore any matching save before starting a fresh game.
+
+These checks protect results already visible in storage. Two unfinished drafts can still replace each other. Simultaneous reads and writes across tabs are not atomic. A failed write can lose progress on reload. A clipboard request already sent to the browser can still complete.
