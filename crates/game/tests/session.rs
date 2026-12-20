@@ -98,14 +98,18 @@ fn adopting_a_result_during_a_reveal_keeps_the_ready_guess_list() {
     let mut other = Session::new(Game::new(0), true);
     other.loaded(words());
     draft(&mut other, "alle");
+    assert!(!session.adopt_completed(other.game().clone()));
+    assert_eq!(session.game().guesses(), ["SALEP"]);
     other.press(Key::Enter);
-    session.replace_game(other.game().clone());
+    assert!(session.adopt_completed(other.game().clone()));
+    assert!(!session.adopt_completed(other.game().clone()));
     assert_eq!(session.displayed().guesses(), ["SALLE"]);
     session.finish_reveal();
     assert!(!session.key_changed('A'));
     assert_eq!(session.press(Key::Erase), Change::Ignored);
 
     session.roll_over(1);
+    assert!(!session.adopt_completed(other.game().clone()));
     draft(&mut session, "ictime");
     assert!(matches!(session.press(Key::Enter), Change::Submitted { reveal_ms } if reveal_ms > 0));
 }

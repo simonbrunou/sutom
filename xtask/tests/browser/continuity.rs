@@ -143,6 +143,68 @@ fn denied_storage_or_a_full_quota_does_not_block_the_game_or_theme_switch() {
     }
 }
 
+fn deny_reads(page: &mut Page, key: &str) {
+    page.init(&format!(
+        r#"
+        const getItem = Storage.prototype.getItem;
+        Storage.prototype.getItem = function(key) {{
+            if (key === {key:?}) throw new DOMException('Denied', 'SecurityError');
+            return getItem.call(this, key);
+        }};
+        window.allowReads = () => {{ Storage.prototype.getItem = getItem; }};
+    "#
+    ));
+}
+
+#[test]
+fn a_failed_game_read_cannot_overwrite_a_saved_win() {
+    let mut page = Page::scenario();
+    page.init(
+        r#"
+        localStorage['sutom-state'] = JSON.stringify({
+            solution:'SALLE', guesses:['SALLE'], currentGuess:'', gameStatus:'won', maxAttempts:6
+        });
+    "#,
+    );
+    deny_reads(&mut page, "sutom-state");
+    page.open();
+    page.key("a");
+    assert_eq!(page.state()["gameStatus"], "won");
+    page.eval("allowReads()");
+    page.key("l");
+    assert_eq!(page.eval("document.title"), "Gagné ! - SUTOM");
+    assert_eq!(page.state()["guesses"], json!(["SALLE"]));
+}
+
+#[test]
+fn a_failed_statistics_read_cannot_replace_unseen_totals() {
+    let mut page = Page::scenario();
+    page.media(false, true);
+    page.init(r#"
+        localStorage['sutom-stats'] = JSON.stringify({
+            played:4, won:3, lastDayIndex:-1, maxStreak:2, currentStreak:2, distribution:[1,1,1,0,0,0]
+        });
+    "#);
+    deny_reads(&mut page, "sutom-stats");
+    page.open();
+    page.pause();
+    page.type_letters("alle");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Gagné')");
+    page.eval("allowReads()");
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats']).played"),
+        4
+    );
+    page.eval(NEXT_MIDNIGHT);
+    page.type_letters("ictime");
+    page.key("Enter");
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats']).played"),
+        6
+    );
+}
+
 #[test]
 fn paris_clock_changes_keep_the_existing_repeated_and_skipped_puzzle() {
     let mut page = Page::scenario();

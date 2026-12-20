@@ -87,6 +87,84 @@ fn opening_statistics_recovers_a_finished_game_before_the_next_key() {
 }
 
 #[test]
+fn adopting_a_win_keeps_totals_without_a_last_day() {
+    let mut page = waiting();
+    page.eval(r#"
+        localStorage['sutom-state'] = JSON.stringify({
+            solution:'SALLE', guesses:['SALEP','SALLE'], currentGuess:'', gameStatus:'won', maxAttempts:6
+        });
+        localStorage['sutom-stats'] = JSON.stringify({
+            played:4, won:3, lastDayIndex:null, maxStreak:2, currentStreak:0, distribution:[1,1,1,0,0,0]
+        });
+    "#);
+    page.key("a");
+    let expected = json!({"played":5,"won":4,"currentStreak":1,"maxStreak":2,"lastDayIndex":0,"distribution":[1,2,1,0,0,0]});
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats'])"),
+        expected
+    );
+    page.reload();
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats'])"),
+        expected
+    );
+}
+
+fn win_without_storage() -> Page {
+    let mut page = Page::scenario();
+    page.media(false, true);
+    page.init(r#"
+        localStorage['sutom-stats'] = JSON.stringify({
+            played:4, won:3, lastDayIndex:-1, maxStreak:2, currentStreak:2, distribution:[1,1,1,0,0,0]
+        });
+        const store = window.localStorage;
+        window.denied = true;
+        Object.defineProperty(window, 'localStorage', { get() {
+            if (window.denied) throw new DOMException('Denied', 'SecurityError');
+            return store;
+        }});
+    "#);
+    page.open();
+    page.pause();
+    win(&mut page, "alle");
+    page
+}
+
+#[test]
+fn storage_recovery_combines_prior_games_and_unwritten_wins_without_duplicates() {
+    for other_won in [false, true] {
+        let mut page = win_without_storage();
+        if other_won {
+            page.in_another_tab(|other| {
+                other.media(false, true);
+                other.open();
+                win(other, "alle");
+            });
+        }
+        page.eval("window.denied = false");
+        assert_eq!(
+            page.eval("JSON.parse(localStorage['sutom-stats']).played"),
+            if other_won { 5 } else { 4 }
+        );
+        page.click(".end [data-action=stats]");
+        assert_eq!(
+            page.eval("['played','streak'].map(id => document.getElementById(id).innerText)"),
+            json!(["5", "3"]),
+            "other tab won = {other_won}"
+        );
+        page.key("Escape");
+        page.eval(NEXT_MIDNIGHT);
+        page.advance(1100);
+        win(&mut page, "ictime");
+        assert_eq!(
+            page.eval("JSON.parse(localStorage['sutom-stats'])"),
+            json!({"played":6,"won":5,"currentStreak":4,"maxStreak":4,"lastDayIndex":1,"distribution":[3,1,1,0,0,0]}),
+            "other tab won = {other_won}"
+        );
+    }
+}
+
+#[test]
 fn only_a_valid_completion_for_this_puzzle_displaces_a_draft() {
     let mut page = waiting();
     for (state, letter, expected) in [

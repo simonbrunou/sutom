@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use sutom_game::{Game, GuessList, Status};
+use sutom_game::{Game, GuessList, Stats, StatsHistory, Status};
 
 fn saved() -> Value {
     json!({"solution":"SALLE","guesses":["SALEP"],"currentGuess":"S.","gameStatus":"playing","maxAttempts":6})
@@ -77,7 +77,7 @@ fn finished(day: i32, won: bool) -> Game {
 
 #[test]
 fn statistics_only_record_finished_games_newer_than_the_last_result() {
-    let mut stats = sutom_game::Stats::default();
+    let mut stats = Stats::default();
     assert_eq!(stats.win_percent(), 0);
     assert!(!stats.record(&Game::new(0)));
     assert!(stats.record(&finished(0, true)));
@@ -95,22 +95,42 @@ fn statistics_only_record_finished_games_newer_than_the_last_result() {
         serde_json::from_str::<Value>(&stats.save()).unwrap(),
         expected
     );
-    assert_eq!(
-        sutom_game::Stats::restore(&expected.to_string()).unwrap(),
-        stats
-    );
+    assert_eq!(Stats::restore(&expected.to_string()).unwrap(), stats);
 }
 
 #[test]
 fn older_statistics_cannot_undo_a_result_still_in_memory() {
-    let mut stats = sutom_game::Stats::default();
-    assert!(stats.record(&finished(1, true)));
-    let saved = sutom_game::Stats::restore(&stats.save()).unwrap();
-    assert!(stats.record(&finished(2, true)));
-    stats.adopt_newer(saved);
-    assert_eq!(stats.played(), 2);
-    assert_eq!(stats.current_streak(), 2);
-    assert!(!stats.record(&finished(2, true)));
+    let mut history = StatsHistory::default();
+    assert!(history.record(&finished(1, true)));
+    let saved = Stats::restore(&history.totals().save()).unwrap();
+    history.mark_saved();
+    assert!(history.record(&finished(2, true)));
+    history.reconcile(saved);
+    assert_eq!(history.totals().played(), 2);
+    assert_eq!(history.totals().current_streak(), 2);
+    assert!(!history.record(&finished(2, true)));
+}
+
+#[test]
+fn recovery_replays_unwritten_days_once_and_respects_a_stored_loss() {
+    let mut history = StatsHistory::default();
+    for day in 1..=3 {
+        assert!(history.record(&finished(day, true)));
+    }
+    let mut saved = Stats::default();
+    assert!(saved.record(&finished(0, true)));
+    assert!(saved.record(&finished(1, false)));
+    for _ in 0..2 {
+        history.reconcile(Stats::restore(&saved.save()).unwrap());
+        assert_eq!(history.totals().played(), 4);
+        assert_eq!(history.totals().win_percent(), 75);
+        assert_eq!(history.totals().current_streak(), 2);
+        assert_eq!(history.totals().max_streak(), 2);
+        assert_eq!(history.totals().distribution(), &[0, 3, 0, 0, 0, 0]);
+    }
+    history.mark_saved();
+    history.reconcile(Stats::default());
+    assert_eq!(history.totals().played(), 4);
 }
 
 #[test]
@@ -130,14 +150,13 @@ fn win_rates_round_exact_halves_up_even_for_large_saves() {
             "played": played, "won": won, "lastDayIndex": null,
             "currentStreak": 0, "maxStreak": 0, "distribution": [won, 0, 0, 0, 0, 0]
         });
-        let stats = sutom_game::Stats::restore(&saved.to_string()).unwrap();
+        let stats = Stats::restore(&saved.to_string()).unwrap();
         assert_eq!(stats.win_percent(), expected, "{won}/{played}");
     }
 }
 
 #[test]
 fn stats_drop_corrupt_values_and_round_the_percentage() {
-    use sutom_game::Stats;
     let valid = json!({"played":3,"won":2,"lastDayIndex":3,"maxStreak":1,"currentStreak":0,"distribution":[0,0,1,1,0,0]});
     assert_eq!(
         Stats::restore(&valid.to_string()).unwrap().win_percent(),

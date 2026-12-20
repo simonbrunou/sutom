@@ -78,6 +78,17 @@ impl Session {
         }
     }
 
+    pub fn adopt_completed(&mut self, saved: Game) -> bool {
+        if self.game.status() != Status::Playing
+            || saved.day() != self.game.day()
+            || saved.status() == Status::Playing
+        {
+            return false;
+        }
+        self.replace_game(saved);
+        true
+    }
+
     pub fn press(&mut self, key: Key) -> Change {
         if self.game.status() != Status::Playing
             || matches!(self.words, Words::Loading { submitted: true })

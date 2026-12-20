@@ -10,7 +10,7 @@ mod feedback;
 pub use feedback::{Feedback, Mark, Tile};
 
 mod stats;
-pub use stats::Stats;
+pub use stats::{Stats, StatsHistory};
 
 mod session;
 pub use session::{Change, Key, REVEAL_DURATION_MS, REVEAL_STAGGER_MS, Session};

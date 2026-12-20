@@ -33,14 +33,6 @@ impl Stats {
         serde_json::to_string(self).expect("all stats fields are numeric or null")
     }
 
-    /// Another tab may have recorded a result. A failed write can also leave
-    /// the in-memory statistics ahead of the saved copy.
-    pub fn adopt_newer(&mut self, saved: Self) {
-        if saved.last_day_index > self.last_day_index {
-            *self = saved;
-        }
-    }
-
     /// Returns true only if the caller needs to persist a new result.
     pub fn record(&mut self, game: &Game) -> bool {
         let day = game.day();
@@ -91,5 +83,40 @@ impl Stats {
         self.distribution
             .iter()
             .map(move |&wins| (wins, percent(wins, max)))
+    }
+}
+
+/// Only the totals are serialized. While a save is unavailable, keep each
+/// result so it can be counted against the history recovered from storage.
+#[derive(Default)]
+pub struct StatsHistory {
+    totals: Stats,
+    pending: Vec<Game>,
+}
+
+impl StatsHistory {
+    pub fn totals(&self) -> &Stats {
+        &self.totals
+    }
+
+    pub fn reconcile(&mut self, mut saved: Stats) {
+        // Replay only the days missing from the end of the saved history.
+        self.pending.retain(|game| saved.record(game));
+        if (saved.last_day_index, saved.played) >= (self.totals.last_day_index, self.totals.played)
+        {
+            self.totals = saved;
+        }
+    }
+
+    pub fn record(&mut self, game: &Game) -> bool {
+        if !self.totals.record(game) {
+            return false;
+        }
+        self.pending.push(game.clone());
+        true
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.pending.clear();
     }
 }

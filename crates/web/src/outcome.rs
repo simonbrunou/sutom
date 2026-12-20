@@ -31,7 +31,7 @@ impl App {
         let generation = self.puzzle_generation;
         Timeout::new(ms, move || {
             update(|app| {
-                if app.is_current(generation) {
+                if app.refresh_and_check_puzzle(generation) {
                     fire(app);
                 }
             })

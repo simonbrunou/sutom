@@ -22,7 +22,7 @@ For timing tests, pause timers with `page.pause()`. Set `window.now` to change t
 | --- | --- |
 | [`controls::`](../../xtask/tests/browser/controls.rs) | AZERTY, touch, physical keys, skip link, focus, theme overrides, reduced motion and active-row hints. The second tile starts the stagger. |
 | [`dictionary::`](../../xtask/tests/browser/dictionary.rs) | Mount the board before fetching guesses. Lock the draft on a pending submission. Retry a failed load on the next complete submission. Drop a pending guess at rollover. |
-| [`continuity::`](../../xtask/tests/browser/continuity.rs) | Restore valid saves before any writes. Keep play available when storage fails. If Share disappears at midnight while focused, move focus to Close. Return to the header statistics button when the original trigger is hidden. |
+| [`continuity::`](../../xtask/tests/browser/continuity.rs) | Read each save before writing its key. Keep play available when storage fails. If Share disappears at midnight while focused, move focus to Close. Return to the header statistics button when the original trigger is hidden. |
 | [`tabs::`](../../xtask/tests/browser/tabs.rs) | Keep a saved win or loss when an older tab acts. Refresh open statistics without replaying the result. Preserve the guess list, lifetime totals and a draft already started for the next puzzle. |
 | [`results::`](../../xtask/tests/browser/results.rs) | Record a result once. Opening statistics cancels an already scheduled visit. A win still waiting for the dictionary schedules its visit when the result arrives. A late win message must leave a copy confirmation visible. |
 | [`sharing::`](../../xtask/tests/browser/sharing.rs) | Share the French date at the click, the score and tile colors. Cancellation stops sharing. Other failures try the clipboard, then a prompt. A puzzle change stops further copies, prompts and confirmations, even after a return to the same index. A repeated index at the spring clock change keeps the share valid. |
@@ -40,5 +40,7 @@ All three keys belong to the origin that serves the game.
 The [storage tests](../../crates/game/tests/storage.rs) round-trip the original field names. Check game and statistics recovery independently.
 
 A playing tab checks for a completed save before it handles a game key, processes a dictionary response or opens statistics. It also checks while a dialog is open. Treat a valid result like a reload. Drop any pending submission and reveal, use the newer totals and record the result only if needed. On a new day index, restore any matching save before starting a fresh game.
+
+If the browser refuses a game or statistics read, skip the corresponding write. Keep unsaved results in the tab. When statistics become readable again, count only the unsaved results after the saved `lastDayIndex`. A `null` index can accompany existing totals. The next successful statistics write includes the recovered results.
 
 These checks protect results already visible in storage. Two unfinished drafts can still replace each other. Simultaneous reads and writes across tabs are not atomic. A failed write can lose progress on reload. A clipboard request already sent to the browser can still complete.

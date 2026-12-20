@@ -107,8 +107,8 @@ fn click(event: &MouseEvent) {
             app.open_stats();
         }),
         Some("share") => {
-            if let Some((generation, text)) = update(App::prepare_share) {
-                crate::platform::share(generation, text);
+            if let Some(request) = update(App::prepare_share) {
+                crate::platform::share(request);
             }
         }
         Some("close") => update(|app| app.dialog.close()),

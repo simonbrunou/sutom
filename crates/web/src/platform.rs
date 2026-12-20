@@ -55,7 +55,8 @@ pub fn vibrate(durations: &[u32]) {
     let _ = invoke(&window().navigator(), "vibrate", &pattern);
 }
 
-pub fn share(generation: u64, text: String) {
+pub fn share(request: crate::ShareRequest) {
+    let crate::ShareRequest { generation, text } = request;
     let navigator = window().navigator();
     let data = Object::new();
     // Call share in the click handler while the browser grants user activation.
@@ -65,7 +66,7 @@ pub fn share(generation: u64, text: String) {
         let Err(error) = settled(native).await else {
             return;
         };
-        let still_current = || crate::update(|app| app.is_current(generation));
+        let still_current = || crate::update(|app| app.refresh_and_check_puzzle(generation));
         if Reflect::get(&error, &"name".into())
             .ok()
             .is_some_and(|name| name == "AbortError")
