@@ -163,6 +163,35 @@ fn paris_clock_changes_keep_the_existing_repeated_and_skipped_puzzle() {
 }
 
 #[test]
+fn midnight_moves_focus_to_close_when_share_disappears() {
+    let mut page = Page::scenario();
+    page.media(false, true);
+    page.open();
+    page.pause();
+    page.type_letters("alle");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Gagné')");
+    page.click(".end [data-action=stats]");
+    page.key("Tab");
+    assert_eq!(page.eval("document.activeElement.id"), "share");
+    page.eval("window.now = Date.parse('2024-01-01T23:00:00Z')");
+    page.advance(1100);
+    assert_eq!(
+        page.eval(
+            "['pill','letters','tries','played'].map(id => document.getElementById(id).innerText)"
+        ),
+        json!(["En cours", "7", "0", "1"])
+    );
+    assert_eq!(page.eval("document.querySelector('#share').hidden"), true);
+    assert_eq!(page.eval("document.activeElement.id"), "close");
+    page.key("Escape");
+    assert_eq!(
+        page.eval("document.activeElement.matches('header [data-action=stats]')"),
+        true
+    );
+}
+
+#[test]
 fn changing_words_cancels_the_previous_result_and_keeps_lifetime_stats() {
     let mut page = Page::scenario();
     page.open();
