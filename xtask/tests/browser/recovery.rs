@@ -45,12 +45,14 @@ fn retry_today(tab: &mut Page, retry_first: bool, expected_games: u32) {
     let previous = tab.state();
     tab.in_another_tab(|today| {
         today.init(NEXT_MIDNIGHT);
-        today.init(&format!(
-            "if (!sessionStorage.recovered) {{ {} }}",
-            deny_reads("sutom-state")
-        ));
+        let denial = today.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source":deny_reads("sutom-state")}),
+        );
         today.media(false, true);
         today.open();
+        // Deny reads in the first document only. Reload with normal storage.
+        today.call("Page.removeScriptToEvaluateOnNewDocument", denial);
         today.pause();
         win(today, "ictime");
         today.advance(100);
@@ -67,15 +69,18 @@ fn retry_today(tab: &mut Page, retry_first: bool, expected_games: u32) {
             today.eval("allowReads()");
         }
         today.advance(1100);
-        assert_eq!(today.state()["guesses"], json!(["VICTIME"]));
-        today.eval("sessionStorage.recovered = 'yes'");
+        let saved = today.state();
+        assert_eq!(saved["guesses"], json!(["VICTIME"]));
         today.call(
             "Emulation.setVirtualTimePolicy",
             json!({"policy":"advance"}),
         );
         today.reload();
+        assert_eq!(
+            today.eval("JSON.parse(localStorage.getItem('sutom-state'))"),
+            saved
+        );
         assert_eq!(today.eval("document.title"), "Gagné ! - SUTOM");
-        assert_eq!(today.state()["guesses"], json!(["VICTIME"]));
     });
 }
 
