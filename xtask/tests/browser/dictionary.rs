@@ -136,19 +136,20 @@ fn the_guess_list_is_absent_from_the_initial_responses_including_the_wasm() {
         !paths.iter().any(|url| url.ends_with("valid-guesses.txt")),
         "unexpected preload in {paths:?}"
     );
-    let early = page.eval(
-        r#"Promise.all([location.href,...performance.getEntriesByType('resource').map(e=>e.name)]
-        .map(async url=>{
-            const response=await download(url);
-            if(!response.ok) throw Error(url);
-            return (await response.text()).includes('ABACULE') ? url : null;
-        })).then(results=>results.filter(Boolean))"#,
-    );
-    assert_eq!(
-        early,
-        json!([]),
-        "the game downloaded a guess-only word during startup"
-    );
+    // Capture the list before the probe adds requests. In a parallel replay
+    // on loopback, four responses arrived and the fifth timed out.
+    let startup =
+        page.eval("[location.href,...performance.getEntriesByType('resource').map(e=>e.name)]");
+    for url in startup.as_array().unwrap() {
+        let response = page.eval(&format!(
+            r#"download({url}).then(async r=>[r.ok,(await r.text()).includes('ABACULE')])"#
+        ));
+        assert_eq!(
+            response,
+            json!([true, false]),
+            "expected a readable startup response without the guess-only word at {url}"
+        );
+    }
     let list = page.eval(
         r#"download(document.body.dataset.dictionary).then(async response=>{
         const words=await response.text();
