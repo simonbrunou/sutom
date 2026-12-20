@@ -102,6 +102,28 @@ fn statistics_only_record_finished_games_newer_than_the_last_result() {
 }
 
 #[test]
+fn win_rates_round_exact_halves_up_even_for_large_saves() {
+    for (won, played, expected) in [
+        (29, 200, 15),
+        (57, 200, 29),
+        (23, 40, 58),
+        (1, 8, 13),
+        (29, 201, 14),
+        (29, 199, 15),
+        (0, 0, 0),
+        (u32::MAX, u32::MAX, 100),
+        (2_147_483_647, u32::MAX, 50),
+    ] {
+        let saved = json!({
+            "played": played, "won": won, "lastDayIndex": null,
+            "currentStreak": 0, "maxStreak": 0, "distribution": [won, 0, 0, 0, 0, 0]
+        });
+        let stats = sutom_game::Stats::restore(&saved.to_string()).unwrap();
+        assert_eq!(stats.win_percent(), expected, "{won}/{played}");
+    }
+}
+
+#[test]
 fn stats_drop_corrupt_values_and_round_the_percentage() {
     use sutom_game::Stats;
     let valid = json!({"played":3,"won":2,"lastDayIndex":3,"maxStreak":1,"currentStreak":0,"distribution":[0,0,1,1,0,0]});

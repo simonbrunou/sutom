@@ -141,14 +141,7 @@ pub fn paint_stats(game: &Game, stats: &Stats) {
     show("distribution", stats.played() > 0);
     let bars = by_id("bars");
     bars.set_text_content(None);
-    let max = stats
-        .distribution()
-        .iter()
-        .copied()
-        .max()
-        .unwrap_or(1)
-        .max(1);
-    for (i, &wins) in stats.distribution().iter().enumerate() {
+    for (i, (wins, percent)) in stats.distribution_bars().enumerate() {
         let row = child(&bars, "div", "dist-row");
         text(&child(&row, "span", "dist-index"), &(i + 1).to_string());
         let track = child(&row, "div", "dist-bar-track");
@@ -158,7 +151,6 @@ pub fn paint_stats(game: &Game, stats: &Stats) {
             "dist-bar"
         };
         let bar = child(&track, "div", class);
-        let percent = (f64::from(wins) / f64::from(max) * 100.0).round();
         attr(&bar, "style", &format!("width:{percent}%"));
         text(&child(&bar, "span", "dist-count"), &wins.to_string());
     }

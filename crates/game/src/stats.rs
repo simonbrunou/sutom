@@ -1,6 +1,15 @@
 use crate::{ATTEMPTS, Game, Status};
 use serde::{Deserialize, Serialize};
 
+// Keep exact half points until the final division, even at u32::MAX games.
+fn percent(part: u32, total: u32) -> u32 {
+    if total == 0 {
+        return 0;
+    }
+    let total = u64::from(total);
+    ((100 * u64::from(part) + total / 2) / total) as u32
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
@@ -53,10 +62,7 @@ impl Stats {
     }
 
     pub fn win_percent(&self) -> u32 {
-        if self.played == 0 {
-            return 0;
-        }
-        (f64::from(self.won) / f64::from(self.played) * 100.0).round() as u32
+        percent(self.won, self.played)
     }
 
     pub fn current_streak(&self) -> u32 {
@@ -69,5 +75,13 @@ impl Stats {
 
     pub fn distribution(&self) -> &[u32; ATTEMPTS] {
         &self.distribution
+    }
+
+    /// Each attempt's wins and its percentage of the largest count.
+    pub fn distribution_bars(&self) -> impl Iterator<Item = (u32, u32)> {
+        let max = self.distribution.iter().copied().max().unwrap_or_default();
+        self.distribution
+            .iter()
+            .map(move |&wins| (wins, percent(wins, max)))
     }
 }

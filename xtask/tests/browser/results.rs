@@ -45,6 +45,26 @@ fn win_updates_statistics_once_and_traps_focus_across_both_controls() {
 }
 
 #[test]
+fn statistics_round_the_win_rate_and_the_distribution_to_the_nearest_percent() {
+    let mut page = Page::scenario();
+    page.init(
+        r#"
+        localStorage['sutom-stats'] = JSON.stringify({
+            played: 400, won: 230, lastDayIndex: -1, maxStreak: 7, currentStreak: 0,
+            distribution: [200, 29, 1, 0, 0, 0]
+        });
+    "#,
+    );
+    page.open();
+    page.click("header [data-action=stats]");
+    assert_eq!(page.eval("document.querySelector('#rate').innerText"), "58");
+    assert_eq!(
+        page.eval("Array.from(document.querySelectorAll('.dist-bar'), b => b.style.width)"),
+        json!(["100%", "15%", "1%", "0%", "0%", "0%"])
+    );
+}
+
+#[test]
 fn the_win_reveal_precedes_confetti_and_automatic_statistics() {
     let mut page = Page::scenario();
     page.open();
