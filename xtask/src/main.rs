@@ -100,6 +100,7 @@ fn execute(mut command: Command, args: &[&str]) -> Result<()> {
 }
 
 fn browser(options: &[String]) -> Result<()> {
+    const PORT_ERROR: &str = "expected a port from 1 to 65535 after --port";
     let mut args = vec![
         "test",
         "--locked",
@@ -118,10 +119,9 @@ fn browser(options: &[String]) -> Result<()> {
             args.push("--list");
             return run("cargo", &args);
         }
+        [flag] if flag == "--port" => bail!(PORT_ERROR),
         [flag, port] if flag == "--port" => {
-            let port = port
-                .parse::<NonZeroU16>()
-                .context("expected a port from 1 to 65535")?;
+            let port = port.parse::<NonZeroU16>().context(PORT_ERROR)?;
             println!("Testing http://127.0.0.1:{port}/");
             cargo.env("SUTOM_TEST_PORT", port.to_string());
             return execute(cargo, &args);
@@ -168,6 +168,12 @@ fn focused_checks_require_a_scenario_name_match() {
     for filter in ["", "skip_link_typo", "test", "--ignored"] {
         assert!(check_filter(list, filter).is_err(), "{filter}");
     }
+}
+
+#[test]
+fn a_missing_port_reports_the_required_value() {
+    let error = browser(&["--port".into()]).unwrap_err();
+    assert!(error.to_string().contains("expected a port"), "{error}");
 }
 
 #[test]

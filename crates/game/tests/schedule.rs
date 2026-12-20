@@ -72,5 +72,6 @@ fn guess_list_filters_normalizes_and_rejects_an_empty_response() {
     for word in ["", "abc", "CHAT-ON", "M.ISON", "ANTICONSTITUTION", "🍎"] {
         assert!(!list.contains(word));
     }
+    assert!(GuessList::parse("").is_none());
     assert!(GuessList::parse("<html></html>").is_none());
 }

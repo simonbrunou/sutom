@@ -1,6 +1,20 @@
 use serde_json::json;
 use xtask::browser::Page;
 
+fn check_icons(page: &mut Page) {
+    for (rel, file) in [
+        ("icon", "favicon.svg"),
+        ("icon", "favicon-512.png"),
+        ("apple-touch-icon", "apple-touch-icon.png"),
+    ] {
+        let linked = page.eval(&format!(
+            r#"[...document.querySelectorAll('link[rel="{rel}"]')]
+                .some(link => link.href === new URL('{file}', location.href).href)"#
+        ));
+        assert_eq!(linked, true, "missing {rel} link to {file}");
+    }
+}
+
 #[test]
 fn the_missing_page_keeps_the_saved_or_system_theme_and_icons() {
     for (system_dark, saved) in [(false, Some("dark")), (true, None), (true, Some("light"))] {
@@ -10,15 +24,16 @@ fn the_missing_page_keeps_the_saved_or_system_theme_and_icons() {
             page.init(&format!("localStorage['sutom-theme'] = '{theme}'"));
         }
         page.open();
+        check_icons(&mut page);
         let colors = r#"(() => {
             const css = getComputedStyle(document.documentElement);
-            return [css.colorScheme, css.backgroundColor, css.color,
-                    document.querySelectorAll('link[rel=icon]').length];
+            return [css.colorScheme, css.backgroundColor, css.color];
         })()"#;
         let home = page.eval(colors);
         let missing = page.eval("new URL('missing-page', location.href).href");
         page.call("Page.navigate", json!({"url":missing}));
         page.wait("document.title.startsWith('404') && document.readyState === 'complete'");
+        check_icons(&mut page);
         assert_eq!(
             page.eval(colors),
             home,

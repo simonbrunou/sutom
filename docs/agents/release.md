@@ -27,11 +27,12 @@ name="sutom-test-$(git rev-parse --short HEAD)-$$"
 image="sutom-local:$name"
 docker buildx build --target runner --build-arg PUBLIC_SITE_URL --load --tag "$image" .
 trap 'docker image rm "$image"' EXIT
-docker run --detach --name "$name" --publish 127.0.0.1::80 "$image"
-trap 'docker rm --force --volumes "$name"; docker image rm "$image"' EXIT
-address=$(docker port "$name" 80/tcp)
+container=$(docker create --name "$name" --publish 127.0.0.1::80 "$image")
+trap 'docker rm --force --volumes "$container"; docker image rm "$image"' EXIT
+docker start "$container"
+address=$(docker port "$container" 80/tcp)
 curl --fail --silent --retry 5 --retry-delay 1 --retry-all-errors --max-time 5 "http://$address/health" || {
-  docker logs "$name"
+  docker logs "$container"
   exit 1
 }
 cargo xtask browser --port "${address##*:}"
