@@ -1,7 +1,6 @@
+use super::NEXT_MIDNIGHT;
 use serde_json::json;
 use xtask::browser::Page;
-
-const MIDNIGHT: &str = "window.now = Date.parse('2024-01-01T23:00:00Z')";
 
 fn completed(time: &str, attempts: &[&str]) -> Page {
     let mut page = Page::scenario();
@@ -52,7 +51,7 @@ fn january_win() -> Page {
 #[test]
 fn a_share_click_after_midnight_checks_the_puzzle_before_the_next_tick() {
     let mut page = january_win();
-    page.eval(MIDNIGHT);
+    page.eval(NEXT_MIDNIGHT);
     page.click("#share");
     assert_eq!(page.eval("window.actions"), json!([]));
     assert_eq!(page.state()["solution"], "VICTIME");
@@ -65,7 +64,7 @@ fn a_late_share_failure_cannot_start_a_copy_for_yesterday() {
         page.key("Escape");
         page.click(".share-link");
         assert_eq!(page.eval("window.actions"), json!(["share"]));
-        page.eval(MIDNIGHT);
+        page.eval(NEXT_MIDNIGHT);
         if tick {
             page.advance(1100);
         }
@@ -84,7 +83,7 @@ fn returning_to_the_same_puzzle_and_winning_again_cannot_revive_a_share() {
     let mut page = completed("2024-01-01T22:59:59Z", &["alep", "alle"]);
     page.click("#share");
     assert_eq!(page.eval("window.shared.split('\\n')[1]"), "2/6");
-    page.eval(MIDNIGHT);
+    page.eval(NEXT_MIDNIGHT);
     page.advance(1100);
     assert_eq!(page.state()["solution"], "VICTIME");
     page.eval("window.now -= 1000");
@@ -97,35 +96,47 @@ fn returning_to_the_same_puzzle_and_winning_again_cannot_revive_a_share() {
     assert_eq!(page.eval("window.actions"), json!(["share"]));
 }
 
-fn copy_across_midnight() -> Page {
+fn copy_across_midnight(tick: bool) -> Page {
     let mut page = january_win();
     page.click("#share");
     page.eval("failShare()");
     assert_eq!(page.eval("window.actions"), json!(["share", "copy"]));
-    page.eval(MIDNIGHT);
+    page.eval(NEXT_MIDNIGHT);
+    if tick {
+        page.advance(1100);
+        assert_eq!(page.state()["solution"], "VICTIME");
+    }
     page
 }
 
 #[test]
 fn a_late_clipboard_success_cannot_confirm_on_the_next_puzzle() {
-    let mut page = copy_across_midnight();
-    page.eval("finishCopy()");
-    page.advance(10);
-    assert_eq!(
-        page.eval("document.querySelector('#toast').textContent"),
-        ""
-    );
-    assert_eq!(page.state()["solution"], "VICTIME");
+    for tick in [false, true] {
+        let mut page = copy_across_midnight(tick);
+        page.eval("finishCopy()");
+        page.advance(10);
+        assert_eq!(
+            page.eval("document.querySelector('#toast').textContent"),
+            "",
+            "tick = {tick}"
+        );
+        assert_eq!(page.state()["solution"], "VICTIME");
+    }
 }
 
 #[test]
 fn a_late_clipboard_failure_cannot_prompt_on_the_next_puzzle() {
-    let mut page = copy_across_midnight();
-    page.advance(1100);
-    assert_eq!(page.state()["solution"], "VICTIME");
-    page.eval("failCopy()");
-    page.advance(10);
-    assert_eq!(page.eval("window.actions"), json!(["share", "copy"]));
+    for tick in [false, true] {
+        let mut page = copy_across_midnight(tick);
+        page.eval("failCopy()");
+        page.advance(10);
+        assert_eq!(
+            page.eval("window.actions"),
+            json!(["share", "copy"]),
+            "tick = {tick}"
+        );
+        assert_eq!(page.state()["solution"], "VICTIME");
+    }
 }
 
 #[test]

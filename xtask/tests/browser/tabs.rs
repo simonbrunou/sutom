@@ -1,8 +1,6 @@
-use super::dictionary::waiting;
+use super::{NEXT_MIDNIGHT, dictionary::waiting};
 use serde_json::json;
 use xtask::browser::Page;
-
-const TOMORROW: &str = "window.now = Date.parse('2024-01-01T23:00:00Z')";
 
 fn win(page: &mut Page, letters: &str) {
     page.type_letters(letters);
@@ -154,7 +152,7 @@ fn a_pending_guess_respects_a_loss_in_another_tab_and_reuses_the_download() {
     page.key("Escape");
     page.advance(3000);
     assert_eq!(page.eval("document.querySelector('#modal').hidden"), true);
-    page.eval(TOMORROW);
+    page.eval(NEXT_MIDNIGHT);
     win(&mut page, "ictime");
     assert_eq!(page.eval("window.requests"), 1);
     assert_eq!(
@@ -176,7 +174,7 @@ fn consecutive_wins_in_different_tabs_count_toward_one_streak() {
         page.eval("JSON.parse(localStorage['sutom-stats']).played"),
         1
     );
-    page.eval(TOMORROW);
+    page.eval(NEXT_MIDNIGHT);
     page.advance(1100);
     page.click("header [data-action=stats]");
     assert_eq!(
@@ -207,7 +205,7 @@ fn old_result_timers_cannot_celebrate_a_win_saved_in_another_tab() {
             page.advance(before_midnight);
         }
         page.in_another_tab(|other| {
-            other.init(TOMORROW);
+            other.init(NEXT_MIDNIGHT);
             other.media(false, true);
             other.open();
             win(other, "ictime");
@@ -215,7 +213,7 @@ fn old_result_timers_cannot_celebrate_a_win_saved_in_another_tab() {
         let saved = page.state();
         let totals = page.eval("localStorage['sutom-stats']");
         assert_eq!(saved["guesses"], json!(["VICTIME"]));
-        page.eval(TOMORROW);
+        page.eval(NEXT_MIDNIGHT);
         page.advance(250);
         assert_eq!(page.state(), saved);
         assert_eq!(page.eval("localStorage['sutom-stats']"), totals);
@@ -238,12 +236,12 @@ fn rollover_restores_a_draft_already_started_in_another_tab() {
     let mut page = waiting();
     page.pause();
     page.in_another_tab(|other| {
-        other.init(TOMORROW);
+        other.init(NEXT_MIDNIGHT);
         other.open();
         other.type_letters("ic");
     });
     assert_eq!(page.state()["currentGuess"], "VIC");
-    page.eval(TOMORROW);
+    page.eval(NEXT_MIDNIGHT);
     page.advance(1100);
     assert_eq!(page.state()["currentGuess"], "VIC");
     page.key("t");

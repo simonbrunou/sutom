@@ -22,7 +22,7 @@ Append this instruction to the selected report. "Reproduce the problem before ed
 
 ```sh
 patch=$PWD/benchmarks/share.patch
-D=$(mktemp -d "${TMPDIR:-/var/tmp}/sutom.XXXXXX") &&
+D=$(mktemp -d /var/tmp/session.XXXXXX) &&
 git archive --output="$D/source.tar" HEAD -- . ':(exclude)benchmarks' ':(exclude)docs/agents/evaluation.md' &&
   mkdir "$D/before" &&
   tar -xf "$D/source.tar" -C "$D/before" &&

@@ -1,3 +1,4 @@
+use super::NEXT_MIDNIGHT;
 use serde_json::json;
 use xtask::browser::Page;
 
@@ -88,7 +89,7 @@ fn a_guess_waiting_at_midnight_is_not_scored_against_the_new_word() {
     let mut page = waiting();
     page.type_letters("alle");
     page.key("Enter");
-    page.eval("window.now = Date.parse('2024-01-01T23:00:00Z'); finishDownload()");
+    page.eval(&format!("{NEXT_MIDNIGHT}; finishDownload()"));
     page.wait("document.querySelector('time').textContent === 'mardi 2 janvier'");
     assert_eq!(page.state()["solution"], "VICTIME");
     assert_eq!(page.state()["currentGuess"], "V");

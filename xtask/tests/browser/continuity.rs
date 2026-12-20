@@ -1,3 +1,4 @@
+use super::NEXT_MIDNIGHT;
 use serde_json::{Value, json};
 use xtask::browser::Page;
 
@@ -127,7 +128,7 @@ fn denied_storage_or_a_full_quota_does_not_block_the_game_or_theme_switch() {
             "1"
         );
         page.key("Escape");
-        page.eval("window.now = Date.parse('2024-01-01T23:00:00Z')");
+        page.eval(NEXT_MIDNIGHT);
         page.type_letters("ictime");
         page.key("Enter");
         assert_eq!(
@@ -187,7 +188,7 @@ fn midnight_moves_focus_to_close_when_share_disappears() {
     page.click(".end [data-action=stats]");
     page.key("Tab");
     assert_eq!(page.eval("document.activeElement.id"), "share");
-    page.eval("window.now = Date.parse('2024-01-01T23:00:00Z')");
+    page.eval(NEXT_MIDNIGHT);
     page.advance(1100);
     assert_eq!(
         page.eval(
@@ -212,7 +213,7 @@ fn changing_words_cancels_the_previous_result_and_keeps_lifetime_stats() {
     page.type_letters("alle");
     page.key("Enter");
     page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");
-    page.eval("window.now = Date.parse('2024-01-01T23:00:00Z')");
+    page.eval(NEXT_MIDNIGHT);
     page.advance(4000);
     assert_eq!(page.state()["solution"], "VICTIME");
     assert_eq!(page.eval("document.querySelector('#modal').hidden"), true);
