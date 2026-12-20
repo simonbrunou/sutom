@@ -229,9 +229,15 @@ fn sharing_respects_cancellation_and_falls_back_to_copy_or_prompt() {
     "#);
     page.media(false, true);
     page.open();
+    page.pause();
     page.type_letters("alle");
     page.key("Enter");
-    page.wait("document.querySelector('#toast').innerText === 'Génial !'");
+    page.wait("document.title.startsWith('Gagné')");
+    page.advance(100);
+    assert_eq!(
+        page.eval("document.querySelector('#toast').innerText"),
+        "Génial !"
+    );
     page.click(".share-link");
     assert_eq!(
         page.eval("[window.invoked,window.copied,window.prompted]"),
