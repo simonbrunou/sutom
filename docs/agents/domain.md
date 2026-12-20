@@ -42,9 +42,11 @@ The [storage tests](../../crates/game/tests/storage.rs) round-trip the original 
 
 A playing tab checks for a completed save before it handles a game key, processes a dictionary response or opens statistics. It also checks while a dialog is open. Treat a valid result like a reload. Drop any pending submission and reveal, use the newer totals and record the result only if needed. On a new day index, restore any matching save before starting a fresh game.
 
-If the browser refuses a game or statistics read, skip the corresponding write. A local finish stays provisional while the tab cannot check and save the game. Keep playing and show the result in that tab. Check the saved game before replacing it at rollover.
+If the browser refuses a game or statistics read, skip the corresponding write. Keep playing and show the result in that tab. A local finish stays provisional while the tab cannot check the saved board. Check the saved game before replacing it at rollover.
 
-On recovery, keep a share in progress if the saved result has the same puzzle and guesses. Adopt a different win or loss for this puzzle and cancel obsolete callbacks. A retry can replace a missing or invalid save or a draft for this puzzle. Leave a valid board for another puzzle alone. The save contains no date to tell which tab is ahead.
+On recovery, keep a share in progress if the saved result has the same puzzle and guesses. Adopt a different win or loss for this puzzle and cancel obsolete callbacks. A retry can replace a missing or invalid save or a draft for this puzzle.
+
+If a retry finds a valid board for another puzzle, leave that board intact. The board contains no date to tell which tab is ahead. Count the recovered result in statistics if it is newer than the saved totals. If the statistics read or write fails, recheck the board before retrying. A saved result for the same puzzle still takes priority while the local finish is provisional.
 
 Retry pending results and refresh open statistics on clock ticks. When statistics become readable again, count only the unsaved results after the saved `lastDayIndex`. A `null` index can accompany existing totals. The next successful statistics write includes the recovered results.
 

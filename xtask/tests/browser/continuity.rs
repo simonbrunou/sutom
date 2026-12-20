@@ -143,7 +143,7 @@ fn denied_storage_or_a_full_quota_does_not_block_the_game_or_theme_switch() {
     }
 }
 
-fn deny_reads(key: &str) -> String {
+pub(super) fn deny_reads(key: &str) -> String {
     format!(
         r#"
         const getItem = Storage.prototype.getItem;

@@ -62,12 +62,20 @@ struct ShareRequest {
     text: String,
 }
 
+#[derive(PartialEq, Eq)]
+enum BoardSync {
+    Unchanged,
+    Replaced,
+    OtherPuzzle,
+    Unavailable,
+}
+
 struct App {
     session: Session,
     // The clock can leave an index and return to it during a native share.
     puzzle_generation: u64,
     stats: StatsHistory,
-    // A local finish is provisional until the game key can be checked and saved.
+    // Recheck the board before committing an unverified local result.
     provisional: bool,
     board: Board,
     timers: Timers,
@@ -108,11 +116,11 @@ impl App {
         true
     }
 
-    fn update_stats(&mut self, game_confirmed: bool) {
+    fn update_stats(&mut self, can_save_stats: bool) {
         // A failed read can hide an existing history even if writes work.
         let stats_readable = self.refresh_stats();
         self.stats.record(self.session.game());
-        if game_confirmed
+        if can_save_stats
             && stats_readable
             && self.stats.has_pending()
             && storage::write(storage::STATS, &self.stats.totals().save())
@@ -188,42 +196,54 @@ impl App {
             self.apply_game_change(readable);
             return readable;
         }
-        if let Ok(raw) = state
-            && self.adopt_saved_result(raw.as_deref())
-        {
+        let board = match state {
+            Ok(raw) => self.sync_board(raw.as_deref()),
+            Err(_) => BoardSync::Unavailable,
+        };
+        if board == BoardSync::Replaced {
             self.apply_game_change(true);
             return true;
         }
         if self.dialog.is_open() || self.stats.has_pending() {
-            self.update_stats(readable && !self.provisional);
+            self.update_stats(board != BoardSync::Unavailable);
             if self.stats.totals() != &previous {
                 self.dialog
                     .refresh(self.session.game(), self.stats.totals());
             }
         }
+        // A different puzzle owns the board slot. Count the local result
+        // without replacing that board. Recheck it if totals are still pending.
+        if board == BoardSync::OtherPuzzle {
+            self.provisional = self.stats.has_pending();
+        }
         readable
     }
 
     // Only a different board invalidates a share already in progress.
-    fn adopt_saved_result(&mut self, raw: Option<&str>) -> bool {
+    fn sync_board(&mut self, raw: Option<&str>) -> BoardSync {
         let current = self.session.game();
         if !self.provisional {
-            return raw
+            let adopted = raw
                 .and_then(|s| Game::restore(current.day(), s))
                 .is_some_and(|game| self.session.adopt_completed(game));
+            return if adopted {
+                BoardSync::Replaced
+            } else {
+                BoardSync::Unchanged
+            };
         }
         match current.finish_recovery(raw) {
             FinishRecovery::Adopt(result) => {
                 self.session.replace_game(result);
-                return true;
+                return BoardSync::Replaced;
             }
-            FinishRecovery::Confirmed => self.provisional = false,
-            FinishRecovery::OtherPuzzle => {}
-            FinishRecovery::Save => {
-                self.provisional = !storage::write(storage::STATE, &current.save())
+            FinishRecovery::OtherPuzzle => return BoardSync::OtherPuzzle,
+            FinishRecovery::Save if !storage::write(storage::STATE, &current.save()) => {
+                return BoardSync::Unavailable;
             }
+            FinishRecovery::Confirmed | FinishRecovery::Save => self.provisional = false,
         }
-        false
+        BoardSync::Unchanged
     }
 
     fn press(&mut self, key: Key) {

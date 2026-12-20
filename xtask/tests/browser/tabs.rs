@@ -1,4 +1,4 @@
-use super::{NEXT_MIDNIGHT, dictionary::waiting};
+use super::{NEXT_MIDNIGHT, continuity::deny_reads, dictionary::waiting};
 use serde_json::json;
 use xtask::browser::Page;
 
@@ -166,6 +166,91 @@ fn retrying_a_finish_preserves_the_next_puzzles_draft_or_result() {
                 assert_eq!(page.state()["currentGuess"], "VICT");
             }
         }
+    }
+}
+
+fn start_next_draft(page: &mut Page) {
+    page.in_another_tab(|other| {
+        other.init(NEXT_MIDNIGHT);
+        other.open();
+        other.type_letters("ic");
+        assert_eq!(other.state()["currentGuess"], "VIC");
+    });
+}
+
+#[test]
+fn a_recovered_win_counts_before_the_next_tab_finishes_its_draft() {
+    let stats = "JSON.parse(localStorage['sutom-stats'])";
+    for draft_first in [false, true] {
+        let mut page = win_without_storage();
+        page.advance(100);
+        if draft_first {
+            start_next_draft(&mut page);
+        }
+        page.eval("window.denied = false");
+        assert_eq!(page.eval(stats)["played"], 4);
+        page.advance(1100);
+        assert_eq!(
+            page.eval(stats),
+            json!({"played":5,"won":4,"currentStreak":3,"maxStreak":3,"lastDayIndex":0,"distribution":[2,1,1,0,0,0]}),
+            "draft before recovery = {draft_first}"
+        );
+        page.in_another_tab(|other| {
+            other.init(NEXT_MIDNIGHT);
+            other.media(false, true);
+            other.open();
+            if !draft_first {
+                other.type_letters("ic");
+            }
+            assert_eq!(other.state()["currentGuess"], "VIC");
+            win(other, "time");
+        });
+        page.eval(NEXT_MIDNIGHT);
+        page.advance(1100);
+        assert_eq!(page.state()["guesses"], json!(["VICTIME"]));
+        assert_eq!(
+            page.eval(stats),
+            json!({"played":6,"won":5,"currentStreak":4,"maxStreak":4,"lastDayIndex":1,"distribution":[3,1,1,0,0,0]})
+        );
+    }
+}
+
+#[test]
+fn a_saved_loss_before_statistics_recover_overrides_the_pending_win() {
+    for saved_loss in [false, true] {
+        let mut page = win_without_storage();
+        page.click("#open-stats");
+        start_next_draft(&mut page);
+        page.eval("window.denied = false");
+        page.eval(&deny_reads("sutom-stats"));
+        let stats = "JSON.parse(localStorage['sutom-stats'])";
+        page.advance(1100);
+        assert_eq!(page.state()["currentGuess"], "VIC");
+        assert_eq!(page.eval(stats)["played"], 4);
+        if saved_loss {
+            page.eval(r#"
+                localStorage['sutom-state'] = JSON.stringify({
+                    solution:'SALLE', guesses:Array(6).fill('SALEP'), currentGuess:'', gameStatus:'lost', maxAttempts:6
+                });
+            "#);
+        }
+        let saved = page.state();
+        page.eval("allowReads()");
+        page.advance(1100);
+        assert_eq!(page.state(), saved);
+        let (outcome, won, streak) = if saved_loss {
+            ("Perdu", 3, 0)
+        } else {
+            ("Gagné", 4, 3)
+        };
+        assert_eq!(
+            page.eval("document.querySelector('#pill').innerText"),
+            outcome
+        );
+        let totals = page.eval(stats);
+        assert_eq!(totals["played"], 5);
+        assert_eq!(totals["won"], won);
+        assert_eq!(totals["currentStreak"], streak);
     }
 }
 
@@ -438,11 +523,7 @@ fn old_result_timers_cannot_celebrate_a_win_saved_in_another_tab() {
 fn rollover_restores_a_draft_already_started_in_another_tab() {
     let mut page = waiting();
     page.pause();
-    page.in_another_tab(|other| {
-        other.init(NEXT_MIDNIGHT);
-        other.open();
-        other.type_letters("ic");
-    });
+    start_next_draft(&mut page);
     assert_eq!(page.state()["currentGuess"], "VIC");
     page.eval(NEXT_MIDNIGHT);
     page.advance(1100);
