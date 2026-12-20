@@ -50,14 +50,16 @@ fn pages_wasm_and_words_have_the_expected_status_type_and_content() {
         r#"(async () => {
             const wasm = document.querySelector('link[as=fetch][href$=".wasm"]').href;
             const urls = [location.href, wasm, document.body.dataset.dictionary, 'missing-page'];
-            return Promise.all(urls.map(async url => {
+            const results = [];
+            for (const url of urls) {
                 const response = await fetch(url);
                 const type = response.headers.get('content-type').split(';')[0];
                 const body = await response.text();
                 const start = url === document.body.dataset.dictionary
                     ? body.split('\n', 1)[0] : body.slice(0, 4);
-                return [response.status, type, start, body.includes('Page introuvable')];
-            }));
+                results.push([response.status, type, start, body.includes('Page introuvable')]);
+            }
+            return results;
         })()"#,
     );
     assert_eq!(

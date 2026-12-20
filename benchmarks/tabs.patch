@@ -1,0 +1,12 @@
+--- a/crates/web/src/outcome.rs
++++ b/crates/web/src/outcome.rs
+@@ -21,3 +21,8 @@
+         Self::clear_toast();
+-        self.timers.outcome = Some(self.puzzle_timer(reveal_ms, App::announce));
++        self.timers.outcome = Some(Timeout::new(reveal_ms, || {
++            update(|app| {
++                app.tick();
++                app.announce();
++            })
++        }));
+         self.timers.auto_stats = Some(self.puzzle_timer(reveal_ms + 2000, |app| {

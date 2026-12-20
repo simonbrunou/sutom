@@ -15,23 +15,35 @@ const PRAISE: [&str; ATTEMPTS] = [
 
 impl App {
     pub fn schedule_outcome(&mut self, reveal_ms: u32) {
-        self.timers.outcome = Some(Timeout::new(reveal_ms, || update(App::announce)));
-        self.timers.auto_stats = Some(Timeout::new(reveal_ms + 2000, || {
-            update(|app| {
-                app.tick();
-                if !app.dialog.is_open() && app.session.game().status() != Status::Playing {
-                    app.open_stats();
-                }
-            })
+        // Clear any draft error. A copy confirmation after submission takes
+        // precedence over the delayed result message.
+        self.timers.toast = None;
+        Self::clear_toast();
+        self.timers.outcome = Some(self.puzzle_timer(reveal_ms, App::announce));
+        self.timers.auto_stats = Some(self.puzzle_timer(reveal_ms + 2000, |app| {
+            if !app.dialog.is_open() {
+                app.open_stats();
+            }
         }));
     }
 
+    pub fn puzzle_timer(&self, ms: u32, fire: fn(&mut App)) -> Timeout {
+        let generation = self.puzzle_generation;
+        Timeout::new(ms, move || {
+            update(|app| {
+                if app.refresh_and_check_puzzle(generation) {
+                    fire(app);
+                }
+            })
+        })
+    }
+
     fn announce(&mut self) {
-        self.tick();
+        let show_message = !self.dialog.is_open() && self.timers.toast.is_none();
         let game = self.session.game();
         match game.status() {
             Status::Won => {
-                if !self.dialog.is_open() {
+                if show_message {
                     self.toast(PRAISE[game.guesses().len() - 1], Toast::Success, 1800);
                 }
                 confetti();
@@ -39,7 +51,7 @@ impl App {
                 platform::vibrate(&[40, 50, 40, 50, 80]);
             }
             Status::Lost => {
-                if !self.dialog.is_open() {
+                if show_message {
                     self.toast(
                         &format!("Le mot était : {}", game.solution()),
                         Toast::Error,

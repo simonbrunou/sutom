@@ -154,7 +154,7 @@ fn rules_keep_focus_and_block_game_input_until_dismissed() {
 fn typing_interrupts_the_reveal_and_reloading_does_not_repeat_the_animation() {
     let mut page = Page::scenario();
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alep");
     page.key("Enter");
     page.wait("JSON.parse(localStorage['sutom-state']).guesses.length===1");
@@ -197,7 +197,7 @@ fn typing_interrupts_the_reveal_and_reloading_does_not_repeat_the_animation() {
 fn changing_the_motion_preference_ends_an_active_reveal_and_clears_key_animation() {
     let mut page = Page::scenario();
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alep");
     page.key("Enter");
     page.wait("JSON.parse(localStorage['sutom-state']).guesses.length===1");

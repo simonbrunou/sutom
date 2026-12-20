@@ -63,12 +63,29 @@ impl Session {
         if day == self.game.day() {
             return false;
         }
-        self.game = Game::new(day);
+        self.replace_game(Game::new(day));
+        true
+    }
+
+    /// Keep the guess list and motion preference. The pending submission
+    /// and reveal belong to the game being replaced.
+    pub fn replace_game(&mut self, game: Game) {
+        self.game = game;
         self.before_reveal = None;
         self.changed_keys.clear();
         if let Words::Loading { submitted } = &mut self.words {
             *submitted = false;
         }
+    }
+
+    pub fn adopt_completed(&mut self, saved: Game) -> bool {
+        if self.game.status() != Status::Playing
+            || saved.day() != self.game.day()
+            || saved.status() == Status::Playing
+        {
+            return false;
+        }
+        self.replace_game(saved);
         true
     }
 

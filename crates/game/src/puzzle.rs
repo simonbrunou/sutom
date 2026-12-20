@@ -31,6 +31,10 @@ pub fn answer(day: i32) -> &'static str {
     ANSWERS[day.rem_euclid(ANSWERS.len() as i32) as usize]
 }
 
+pub(crate) fn answer_position(word: &str) -> Option<i32> {
+    ANSWERS.iter().position(|&w| w == word).map(|i| i as i32)
+}
+
 pub fn day_index(midnight_ms: i64, epoch_ms: i64) -> i32 {
     (midnight_ms - epoch_ms).div_euclid(86_400_000) as i32
 }

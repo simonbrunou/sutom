@@ -58,6 +58,8 @@ impl Chrome {
             ])
             .arg(format!("--user-data-dir={}", profile.path().display()))
             .arg("about:blank")
+            // Browser helpers can outlive a test and hold its output pipe open.
+            .stdout(Stdio::null())
             .stderr(Stdio::from(fs::File::create(&log).unwrap()))
             .spawn()
             .expect("launch Chromium, use nix develop or set CHROME");
@@ -104,24 +106,46 @@ impl Page {
             id: 0,
             budget_expired: false,
         };
-        let target = page.call("Target.createTarget", json!({"url":"about:blank"}));
-        page.session = page.call(
+        page.attach_tab();
+        page
+    }
+
+    fn attach_tab(&mut self) -> Value {
+        let target = self.call("Target.createTarget", json!({"url":"about:blank"}));
+        self.session = self.call(
             "Target.attachToTarget",
             json!({"targetId":target["targetId"],"flatten":true}),
         )["sessionId"]
             .take();
-        page.call("Page.enable", json!({}));
-        page.call("Runtime.enable", json!({}));
-        page
+        self.call("Page.enable", json!({}));
+        self.call("Runtime.enable", json!({}));
+        target
     }
 
     pub fn scenario() -> Self {
         let mut page = Self::blank();
-        page.call(
+        page.set_clock();
+        page
+    }
+
+    /// Run a second tab with the same storage and its own controllable clock.
+    pub fn in_another_tab(&mut self, play: impl FnOnce(&mut Page)) {
+        let original = std::mem::take(&mut self.session);
+        let target = self.attach_tab();
+        self.set_clock();
+        play(self);
+        self.session = Value::Null;
+        self.call("Target.closeTarget", target);
+        self.session = original;
+        self.call("Page.bringToFront", json!({}));
+    }
+
+    fn set_clock(&mut self) {
+        self.call(
             "Emulation.setTimezoneOverride",
             json!({"timezoneId":"Europe/Paris"}),
         );
-        page.init(
+        self.init(
             r#"
             const RealDate = Date;
             window.now = RealDate.parse('2024-01-01T11:00:00Z');
@@ -131,7 +155,6 @@ impl Page {
             };
         "#,
         );
-        page
     }
 
     pub fn call(&mut self, method: &str, params: Value) -> Value {
@@ -151,12 +174,24 @@ impl Page {
                 .read()
                 .unwrap_or_else(|e| panic!("Chromium did not answer {method} #{}, {e}", self.id));
             let msg: Value = serde_json::from_slice(&response.into_data()).unwrap();
+            // The loader catches import errors, so exceptionThrown misses them.
+            if msg["method"] == "Runtime.consoleAPICalled" && msg["params"]["type"] == "error" {
+                let first = &msg["params"]["args"][0];
+                if let Some(message) = first["description"]
+                    .as_str()
+                    .or_else(|| first["value"].as_str())
+                {
+                    eprintln!("Browser console: {message}");
+                }
+            }
             assert_ne!(
                 msg["method"], "Runtime.exceptionThrown",
                 "page error: {}",
                 msg["params"]
             );
-            if msg["method"] == "Emulation.virtualTimeBudgetExpired" {
+            if msg["method"] == "Emulation.virtualTimeBudgetExpired"
+                && msg["sessionId"] == self.session
+            {
                 self.budget_expired = true;
             }
             if msg["id"] == self.id {
@@ -311,6 +346,18 @@ impl Page {
 
     pub fn pause(&mut self) {
         self.call("Emulation.setVirtualTimePolicy", json!({"policy":"pause"}));
+    }
+
+    /// Let Chromium finish the response before freezing virtual time.
+    /// Tests that hold the fetch themselves can use `pause` directly.
+    #[track_caller]
+    pub fn pause_after_dictionary(&mut self) {
+        self.wait(
+            r#"performance.getEntriesByType('resource').some(r =>
+                r.name.endsWith('/valid-guesses.txt') &&
+                r.decodedBodySize === Number(document.body.dataset.dictionaryBytes))"#,
+        );
+        self.pause();
     }
 
     pub fn advance(&mut self, ms: u32) {

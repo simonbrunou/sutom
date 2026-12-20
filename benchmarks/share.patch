@@ -1,0 +1,6 @@
+--- a/crates/web/src/platform.rs
++++ b/crates/web/src/platform.rs
+@@ -72,3 +72,2 @@
+             .is_some_and(|name| name == "AbortError")
+-            || !still_current()
+         {

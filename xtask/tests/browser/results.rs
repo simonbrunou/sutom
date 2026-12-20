@@ -45,10 +45,30 @@ fn win_updates_statistics_once_and_traps_focus_across_both_controls() {
 }
 
 #[test]
+fn statistics_round_the_win_rate_and_the_distribution_to_the_nearest_percent() {
+    let mut page = Page::scenario();
+    page.init(
+        r#"
+        localStorage['sutom-stats'] = JSON.stringify({
+            played: 400, won: 230, lastDayIndex: -1, maxStreak: 7, currentStreak: 0,
+            distribution: [200, 29, 1, 0, 0, 0]
+        });
+    "#,
+    );
+    page.open();
+    page.click("header [data-action=stats]");
+    assert_eq!(page.eval("document.querySelector('#rate').innerText"), "58");
+    assert_eq!(
+        page.eval("Array.from(document.querySelectorAll('.dist-bar'), b => b.style.width)"),
+        json!(["100%", "15%", "1%", "0%", "0%", "0%"])
+    );
+}
+
+#[test]
 fn the_win_reveal_precedes_confetti_and_automatic_statistics() {
     let mut page = Page::scenario();
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");
@@ -95,7 +115,7 @@ fn either_statistics_button_cancels_the_scheduled_open() {
     for selector in ["header [data-action=stats]", ".end [data-action=stats]"] {
         let mut page = Page::scenario();
         page.open();
-        page.pause();
+        page.pause_after_dictionary();
         page.type_letters("alle");
         page.key("Enter");
         page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");
@@ -163,6 +183,42 @@ fn six_misses_show_the_word_but_only_share_feedback() {
 }
 
 #[test]
+fn an_early_copy_confirmation_survives_the_win_announcement() {
+    for reduced in [true, false] {
+        let mut page = Page::scenario();
+        page.init(
+            r#"
+            navigator.share = undefined;
+            Object.defineProperty(navigator, 'clipboard', {
+                value: {writeText: async text => { window.copied = text; }}
+            });
+        "#,
+        );
+        page.media(false, reduced);
+        page.open();
+        page.pause_after_dictionary();
+        page.type_letters("alle");
+        page.key("Enter");
+        page.wait("JSON.parse(localStorage['sutom-state']).gameStatus === 'won'");
+        if !reduced {
+            page.click("header [data-action=stats]");
+            page.key("Escape");
+        }
+        page.click(".share-link");
+        assert_eq!(
+            page.eval("window.copied"),
+            "SUTOM - 1 janvier 2024\n1/6\n\n🟦🟦🟦🟦🟦"
+        );
+        page.advance(900);
+        assert_eq!(
+            page.eval("document.querySelector('#toast').innerText"),
+            "Copié dans le presse-papier",
+            "reduced motion = {reduced}"
+        );
+    }
+}
+
+#[test]
 fn sharing_respects_cancellation_and_falls_back_to_copy_or_prompt() {
     let mut page = Page::scenario();
     page.init(r#"
@@ -173,9 +229,15 @@ fn sharing_respects_cancellation_and_falls_back_to_copy_or_prompt() {
     "#);
     page.media(false, true);
     page.open();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("document.title.startsWith('Gagné')");
+    page.advance(100);
+    assert_eq!(
+        page.eval("document.querySelector('#toast').innerText"),
+        "Génial !"
+    );
     page.click(".share-link");
     assert_eq!(
         page.eval("[window.invoked,window.copied,window.prompted]"),

@@ -14,7 +14,8 @@ RUN rustup component add clippy rustfmt \
     && apt-get update \
     && apt-get install -y --no-install-recommends chromium-headless-shell \
     && rm -rf /var/lib/apt/lists/*
-ENV CHROME=/usr/bin/chromium-headless-shell CHROME_NO_SANDBOX=1
+# Debian's /usr/bin script leaves Chromium running when the test kills the script.
+ENV CHROME=/usr/lib/chromium/chromium-headless-shell CHROME_NO_SANDBOX=1
 
 FROM test-tools AS check
 ARG PUBLIC_SITE_URL

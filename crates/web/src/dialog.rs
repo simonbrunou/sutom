@@ -23,6 +23,11 @@ impl Dialog {
 
     pub fn refresh(&self, game: &Game, stats: &Stats) {
         if self.panel == Some(Panel::Stats) {
+            if game.status() == Status::Playing
+                && document().active_element() == Some(by_id("share"))
+            {
+                focus("close");
+            }
             paint_stats(game, stats);
         }
     }
@@ -48,16 +53,19 @@ impl Dialog {
         show("stats", !rules);
         show("modal", true);
         by_id("panel").set_scroll_top(0);
-        let _ = by_id("close").unchecked_into::<HtmlElement>().focus();
+        focus("close");
         set_background_inert(true);
     }
 
     pub fn close(&mut self) {
-        self.panel = None;
+        let panel = self.panel.take();
         set_background_inert(false);
         show("modal", false);
-        if let Some(trigger) = self.trigger.take() {
+        if let Some(trigger) = self.trigger.take().filter(|el| el.offset_width() > 0) {
             let _ = trigger.focus();
+        } else if panel == Some(Panel::Stats) {
+            // The previous puzzle's result buttons disappear at rollover.
+            focus("open-stats");
         }
     }
 
@@ -89,6 +97,10 @@ impl Dialog {
             _ => {}
         }
     }
+}
+
+fn focus(id: &str) {
+    let _ = by_id(id).unchecked_into::<HtmlElement>().focus();
 }
 
 fn set_background_inert(inert: bool) {
@@ -141,14 +153,7 @@ pub fn paint_stats(game: &Game, stats: &Stats) {
     show("distribution", stats.played() > 0);
     let bars = by_id("bars");
     bars.set_text_content(None);
-    let max = stats
-        .distribution()
-        .iter()
-        .copied()
-        .max()
-        .unwrap_or(1)
-        .max(1);
-    for (i, &wins) in stats.distribution().iter().enumerate() {
+    for (i, (wins, percent)) in stats.distribution_bars().enumerate() {
         let row = child(&bars, "div", "dist-row");
         text(&child(&row, "span", "dist-index"), &(i + 1).to_string());
         let track = child(&row, "div", "dist-bar-track");
@@ -158,7 +163,6 @@ pub fn paint_stats(game: &Game, stats: &Stats) {
             "dist-bar"
         };
         let bar = child(&track, "div", class);
-        let percent = (f64::from(wins) / f64::from(max) * 100.0).round();
         attr(&bar, "style", &format!("width:{percent}%"));
         text(&child(&bar, "span", "dist-count"), &wins.to_string());
     }
