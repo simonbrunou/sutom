@@ -66,7 +66,6 @@ struct ShareRequest {
 enum BoardSync {
     Unchanged,
     Replaced,
-    OtherPuzzle,
     Unavailable,
 }
 
@@ -85,12 +84,17 @@ struct App {
 impl App {
     fn new() -> Self {
         let day = Clock::now().day;
-        let game = storage::load_or_start(day, storage::state());
+        let state = storage::state();
+        let mut stats = StatsHistory::default();
+        if let Ok(Some(raw)) = &state {
+            stats.recover_game(raw, day);
+        }
+        let game = storage::load_or_start(day, state);
         Self {
             board: Board::new(game.solution().len()),
             session: Session::new(game, false),
             puzzle_generation: 0,
-            stats: StatsHistory::default(),
+            stats,
             provisional: false,
             timers: Timers::default(),
             dialog: Dialog::default(),
@@ -188,7 +192,7 @@ impl App {
         let readable = state.is_ok();
         let previous = self.stats.totals().clone();
         if let Ok(Some(raw)) = &state {
-            self.stats.recover_game(raw);
+            self.stats.recover_game(raw, day);
         }
         if rollover {
             self.session
@@ -211,11 +215,6 @@ impl App {
                     .refresh(self.session.game(), self.stats.totals());
             }
         }
-        // A different puzzle owns the board slot. Count the local result
-        // without replacing that board. Recheck it if totals are still pending.
-        if board == BoardSync::OtherPuzzle {
-            self.provisional = self.stats.has_pending();
-        }
         readable
     }
 
@@ -237,7 +236,9 @@ impl App {
                 self.session.replace_game(result);
                 return BoardSync::Replaced;
             }
-            FinishRecovery::OtherPuzzle => return BoardSync::OtherPuzzle,
+            // A different puzzle owns the board slot. Keep retrying this
+            // board even after we have saved the totals.
+            FinishRecovery::OtherPuzzle => return BoardSync::Unchanged,
             FinishRecovery::Save if !storage::write(storage::STATE, &current.save()) => {
                 return BoardSync::Unavailable;
             }

@@ -25,6 +25,7 @@ For timing tests, pause timers with `page.pause()`. Set `window.now` to change t
 | [`driver::`](../../xtask/tests/browser/driver.rs) | When the first argument to `console.error` is an error or a string, the Chromium driver prints it to standard error. |
 | [`continuity::`](../../xtask/tests/browser/continuity.rs) | Read each save before writing its key. Keep play available when storage fails. If Share disappears at midnight while focused, move focus to Close. Return to the header statistics button when the original trigger is hidden. |
 | [`tabs::`](../../xtask/tests/browser/tabs.rs) | Keep a saved win or loss when an older tab acts. Refresh open statistics without replaying the result. Preserve the guess list, lifetime totals and a draft already started for the next puzzle. |
+| [`recovery::`](../../xtask/tests/browser/recovery.rs) | Count an earlier saved finish before today's result even if the earlier tab closed. Retry an unsaved board independently of its statistics. |
 | [`results::`](../../xtask/tests/browser/results.rs) | Record a result once. Opening statistics cancels an already scheduled visit. A win still waiting for the dictionary schedules its visit when the result arrives. A late win message must leave a copy confirmation visible. |
 | [`sharing::`](../../xtask/tests/browser/sharing.rs) | Share the French date at the click, the score and tile colors. Cancellation stops sharing. Other failures try the clipboard, then a prompt. A puzzle change stops further copies, prompts and confirmations, even after a return to the same index. A repeated index at the spring clock change keeps the share valid. |
 | [`layout::`](../../xtask/tests/browser/layout.rs) | Expose a labeled grid and controls. A dialog isolates the background. Check four answer lengths at four viewport sizes. |
@@ -34,7 +35,7 @@ For timing tests, pause timers with `page.pause()`. Set `window.now` to change t
 
 All three keys belong to the origin that serves the game.
 
-- `sutom-state` stores `solution`, `guesses`, `currentGuess`, `gameStatus` and `maxAttempts`. Normalize lowercase rows. Discard a stale or structurally impossible game. A completed game has an empty draft.
+- `sutom-state` stores `solution`, `guesses`, `currentGuess`, `gameStatus` and `maxAttempts`. Normalize lowercase rows. A completed game has an empty draft. New wins and losses also store `completedDayIndex`. Validate the answer and rows for that index. Never restore a dated result as today's game on a different index, even if the answer repeats.
 - `sutom-stats` stores `played`, `won`, `currentStreak`, `maxStreak`, `lastDayIndex` and six `distribution` counts. The last index starts at `null`. A day at or before that index cannot count again.
 - `sutom-theme` holds `light` or `dark`. Without a valid choice the page follows the system setting.
 
@@ -46,8 +47,10 @@ If the browser refuses a game or statistics read, skip the corresponding write. 
 
 On recovery, keep a share in progress if the saved result has the same puzzle and guesses. Adopt a different win or loss for this puzzle and cancel obsolete callbacks. A retry can replace a missing or invalid save or a draft for this puzzle.
 
-If a retry finds a valid board for another puzzle, leave that board intact. The board contains no date to tell which tab is ahead. Count the recovered result in statistics if it is newer than the saved totals. If the statistics read or write fails, recheck the board before retrying. A saved result for the same puzzle still takes priority while the local finish is provisional.
+If a retry finds a valid board for another puzzle, leave that board intact. Keep retrying the local board even if its statistics have reached storage. Saving the totals does not confirm the board.
+
+Before replacing a board at startup or rollover, check for a completed game whose statistics may still be missing. Insert earlier dated results among pending games in day order. A saved result takes priority over a pending result for the same day. An [undated save](../adr/0001-rust-client.md#compatibility) can restore today's puzzle or correct a pending game with a matching solution. It cannot supply a missing date for another puzzle.
 
 Retry pending results and refresh open statistics on clock ticks. When statistics become readable again, count only the unsaved results after the saved `lastDayIndex`. A `null` index can accompany existing totals. The next successful statistics write includes the recovered results.
 
-These checks protect results already visible in storage. Two unfinished drafts can still replace each other. Simultaneous reads and writes across tabs are not atomic. A failed write can lose progress on reload. A clipboard request already sent to the browser can still complete.
+These checks protect results visible in storage. An earlier result held only in another tab's memory can be lost when a later day reaches the totals first. Two unfinished drafts can still replace each other. Simultaneous reads and writes across tabs are not atomic. A failed write can lose progress on reload. A clipboard request already sent to the browser can still complete.

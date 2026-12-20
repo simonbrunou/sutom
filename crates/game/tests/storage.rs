@@ -6,7 +6,7 @@ fn saved() -> Value {
 }
 
 #[test]
-fn the_legacy_format_round_trips_partial_and_completed_games() {
+fn legacy_drafts_round_trip_and_completed_games_gain_a_day_index() {
     let mut game = Game::restore(0, &saved().to_string()).unwrap();
     assert_eq!(game.draft(), "S.");
     assert_eq!(
@@ -18,7 +18,9 @@ fn the_legacy_format_round_trips_partial_and_completed_games() {
         game.type_letter(letter);
     }
     game.submit(&GuessList::parse("SALLE").unwrap()).unwrap();
-    let won = json!({"solution":"SALLE","guesses":["SALEP","SALLE"],"currentGuess":"","gameStatus":"won","maxAttempts":6});
+    let mut won = json!({"solution":"SALLE","guesses":["SALEP","SALLE"],"currentGuess":"","gameStatus":"won","maxAttempts":6});
+    assert_eq!(Game::restore(0, &won.to_string()), Some(game.clone()));
+    won["completedDayIndex"] = json!(0);
     assert_eq!(serde_json::from_str::<Value>(&game.save()).unwrap(), won);
     assert_eq!(
         Game::restore(0, &won.to_string()).unwrap().status(),
@@ -78,7 +80,12 @@ fn finished(day: i32, won: bool) -> Game {
 #[test]
 fn retrying_a_finish_distinguishes_other_puzzles_from_invalid_saves() {
     let local = finished(0, true);
-    for game in [Game::new(1), finished(2, false), finished(-1, true)] {
+    for game in [
+        Game::new(1),
+        finished(2, false),
+        finished(-1, true),
+        finished(2536, true),
+    ] {
         assert_eq!(
             local.finish_recovery(Some(&game.save())),
             FinishRecovery::OtherPuzzle
@@ -185,6 +192,76 @@ fn a_saved_loss_takes_priority_even_when_the_tab_has_more_unwritten_wins() {
 }
 
 #[test]
+fn a_completed_board_cannot_win_the_next_occurrence_of_the_same_word() {
+    let first = finished(0, true);
+    let next = finished(2536, true);
+    assert_eq!(first.solution(), next.solution());
+    assert_eq!(Game::restore(0, &first.save()), Some(first.clone()));
+    assert_eq!(Game::restore(2536, &next.save()), Some(next.clone()));
+    assert!(Game::restore(2536, &first.save()).is_none());
+    assert!(Game::restore(0, &next.save()).is_none());
+}
+
+#[test]
+fn a_recovered_result_goes_between_pending_days_and_only_counts_once() {
+    for won in [false, true] {
+        let mut history = StatsHistory::default();
+        history.record(&finished(0, true));
+        history.record(&finished(2, true));
+        let middle = finished(1, won).save();
+        for _ in 0..2 {
+            history.recover_game(&middle, 2);
+            assert_eq!(history.totals().played(), 3);
+            assert_eq!(history.totals().current_streak(), if won { 3 } else { 1 });
+            assert_eq!(history.totals().win_percent(), if won { 100 } else { 67 });
+        }
+        history.mark_saved();
+        history.recover_game(&middle, 3);
+        assert!(!history.has_pending());
+        assert_eq!(history.totals().played(), 3);
+    }
+}
+
+#[test]
+fn an_undated_board_only_corrects_an_existing_pending_result() {
+    let mut history = StatsHistory::default();
+    let mut loss: Value = serde_json::from_str(&finished(0, false).save()).unwrap();
+    loss.as_object_mut().unwrap().remove("completedDayIndex");
+    history.recover_game(&loss.to_string(), 1);
+    assert!(!history.has_pending());
+    history.record(&finished(0, true));
+    history.record(&finished(1, true));
+    history.recover_game(&loss.to_string(), 1);
+    assert_eq!(history.totals().played(), 2);
+    assert_eq!(history.totals().current_streak(), 1);
+}
+
+#[test]
+fn only_a_valid_earlier_completion_can_add_a_missing_result() {
+    let mut history = StatsHistory::default();
+    let mut draft = saved();
+    draft["completedDayIndex"] = json!(0);
+    let mut wrong_day: Value = serde_json::from_str(&finished(0, true).save()).unwrap();
+    wrong_day["completedDayIndex"] = json!(-1);
+    for raw in [
+        draft.to_string(),
+        wrong_day.to_string(),
+        finished(1, true).save(),
+        finished(2, true).save(),
+    ] {
+        history.recover_game(&raw, 1);
+        assert!(!history.has_pending());
+    }
+    assert!(Game::restore(0, &draft.to_string()).is_none());
+    assert!(Game::restore(0, &wrong_day.to_string()).is_none());
+    let prior = Stats::restore(r#"{"played":4,"won":3,"lastDayIndex":null,"currentStreak":0,"maxStreak":2,"distribution":[1,1,1,0,0,0]}"#).unwrap();
+    history.recover_game(&finished(0, true).save(), 1);
+    history.reconcile(prior);
+    assert_eq!(history.totals().played(), 5);
+    assert_eq!(history.totals().current_streak(), 1);
+}
+
+#[test]
 fn a_recovered_game_corrects_its_unwritten_result_before_statistics_catch_up() {
     let mut history = StatsHistory::default();
     assert!(history.record(&finished(0, true)));
@@ -194,18 +271,18 @@ fn a_recovered_game_corrects_its_unwritten_result_before_statistics_catch_up() {
         Game::new(0).save(),
         finished(2, false).save(),
     ] {
-        history.recover_game(&raw);
+        history.recover_game(&raw, 1);
         assert_eq!(history.totals().current_streak(), 2);
     }
     let loss = finished(0, false).save();
     for _ in 0..2 {
-        history.recover_game(&loss);
+        history.recover_game(&loss, 1);
         assert_eq!(history.totals().played(), 2);
         assert_eq!(history.totals().current_streak(), 1);
         assert_eq!(history.totals().win_percent(), 50);
     }
     history.mark_saved();
-    history.recover_game(&finished(0, true).save());
+    history.recover_game(&finished(0, true).save(), 1);
     assert_eq!(history.totals().win_percent(), 50);
 }
 

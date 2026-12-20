@@ -11,6 +11,8 @@ struct Save {
     current_guess: String,
     game_status: Status,
     max_attempts: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    completed_day_index: Option<i32>,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -29,6 +31,7 @@ impl Game {
             current_guess: self.draft.clone(),
             game_status: self.status(),
             max_attempts: ATTEMPTS,
+            completed_day_index: (self.status() != Status::Playing).then_some(self.day()),
         })
         .expect("a game save contains only strings and numbers")
     }
@@ -39,14 +42,37 @@ impl Game {
         Self::from_save(day, serde_json::from_str(raw).ok()?)
     }
 
-    /// Retry a local finish after storage recovers. The legacy save has a
-    /// solution but no date, so we cannot tell which tab's clock is ahead.
+    /// An undated result can correct a pending game with the same solution.
+    /// The word repeats, so it cannot establish a new date on its own.
+    pub(crate) fn recovered_completion(raw: &str, pending: &[Self]) -> Option<Self> {
+        let saved: Save = serde_json::from_str(raw).ok()?;
+        if saved.game_status == Status::Playing {
+            return None;
+        }
+        let day = saved.completed_day_index.or_else(|| {
+            pending
+                .iter()
+                .rev()
+                .find(|game| game.solution() == saved.solution)
+                .map(Self::day)
+        })?;
+        Self::from_save(day, saved)
+    }
+
+    /// Preserve a valid board for another puzzle during automatic retries.
     pub fn finish_recovery(&self, raw: Option<&str>) -> FinishRecovery {
         let Some(saved) = raw.and_then(|s| serde_json::from_str::<Save>(s).ok()) else {
             return FinishRecovery::Save;
         };
-        if saved.solution != self.solution() {
-            return match answer_position(&saved.solution).and_then(|i| Self::from_save(i, saved)) {
+        if saved.solution != self.solution()
+            || saved
+                .completed_day_index
+                .is_some_and(|day| day != self.day())
+        {
+            let other_day = saved
+                .completed_day_index
+                .or_else(|| answer_position(&saved.solution));
+            return match other_day.and_then(|day| Self::from_save(day, saved)) {
                 Some(_) => FinishRecovery::OtherPuzzle,
                 None => FinishRecovery::Save,
             };
@@ -62,6 +88,9 @@ impl Game {
         let solution = answer(day);
         let initial = &solution[..1];
         if saved.solution != solution
+            || saved
+                .completed_day_index
+                .is_some_and(|recorded| recorded != day || saved.game_status == Status::Playing)
             || saved.max_attempts != ATTEMPTS
             || saved.guesses.len() > ATTEMPTS
         {

@@ -1,6 +1,6 @@
 --- a/crates/web/src/lib.rs
 +++ b/crates/web/src/lib.rs
-@@ -296,4 +296,2 @@
+@@ -297,4 +297,2 @@
                  self.update_stats(saved);
 -                self.dialog
 -                    .refresh(self.session.game(), self.stats.totals());

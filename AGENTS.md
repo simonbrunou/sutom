@@ -10,6 +10,7 @@ Start in the repository root. In a fresh checkout run `nix develop . -c cargo fe
 | Word lists or puzzle dates | [Word data](data/README.md) | `cargo test --locked -p sutom-game --test schedule` |
 | Input, dialogs, accessibility or timing | `crates/web/src/` and `xtask/tests/browser/` | `cargo xtask browser --list` |
 | Conflicting tabs, midnight or delayed sharing | [Player contracts](docs/agents/domain.md#storage) and the affected browser scenario | `cargo xtask browser tabs::` or `cargo xtask browser sharing::` |
+| Results saved out of order | [Storage](docs/agents/domain.md#storage) and [rollback](docs/adr/0001-rust-client.md#compatibility) | `cargo xtask browser recovery::` |
 | Layout, fonts or artwork | `site/` and [word data and artwork](data/README.md) | `cargo xtask browser layout::` |
 | Build, dependencies or deployment | `xtask/src/build.rs` and [release guide](docs/agents/release.md) | `cargo xtask check` and [the local image test](docs/agents/release.md#test-a-local-image) |
 

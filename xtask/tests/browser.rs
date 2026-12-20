@@ -7,6 +7,7 @@ mod browser {
     mod driver;
     mod layout;
     mod package;
+    mod recovery;
     mod results;
     mod sharing;
     mod tabs;

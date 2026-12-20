@@ -2,7 +2,7 @@ use super::{NEXT_MIDNIGHT, continuity::deny_reads, dictionary::waiting};
 use serde_json::json;
 use xtask::browser::Page;
 
-fn win(page: &mut Page, letters: &str) {
+pub(super) fn win(page: &mut Page, letters: &str) {
     page.type_letters(letters);
     page.key("Enter");
     page.wait("document.title.startsWith('Gagné')");

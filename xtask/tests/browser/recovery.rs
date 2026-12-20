@@ -1,0 +1,217 @@
+use super::{NEXT_MIDNIGHT, continuity::deny_reads, dictionary::waiting, tabs::win};
+use serde_json::json;
+use xtask::browser::Page;
+
+const STATS: &str = "JSON.parse(localStorage['sutom-stats'])";
+
+fn yesterday(history: bool) -> Page {
+    let mut tab = Page::scenario();
+    tab.media(false, true);
+    if history {
+        tab.init(r#"
+        localStorage['sutom-stats'] = JSON.stringify({
+            played:4, won:3, lastDayIndex:-1, maxStreak:2, currentStreak:2, distribution:[1,1,1,0,0,0]
+        });
+    "#);
+    }
+    tab.open();
+    tab.pause();
+    // Keep yesterday's tab suspended until today's tab asks it to resume.
+    tab.eval(
+        r#"
+        const resume = new BroadcastChannel('resume');
+        resume.onmessage = ({data}) => {
+            if (data !== null) window.now = data;
+            window.allowReads?.();
+            document.getElementById('open-stats').click();
+            resume.postMessage('ready');
+        };
+    "#,
+    );
+    tab
+}
+
+fn resume_yesterday(today: &mut Page, rollover: bool) {
+    today.eval(&format!(
+        r#"new Promise(resolve => {{
+            const resume = new BroadcastChannel('resume');
+            resume.onmessage = () => {{ resume.close(); resolve(true); }};
+            resume.postMessage({rollover} ? window.now : null);
+        }})"#
+    ));
+}
+
+fn retry_today(tab: &mut Page, retry_first: bool, expected_games: u32) {
+    let previous = tab.state();
+    tab.in_another_tab(|today| {
+        today.init(NEXT_MIDNIGHT);
+        today.init(&format!(
+            "if (!sessionStorage.recovered) {{ {} }}",
+            deny_reads("sutom-state")
+        ));
+        today.media(false, true);
+        today.open();
+        today.pause();
+        win(today, "ictime");
+        today.advance(100);
+        assert_eq!(today.state(), previous);
+        if retry_first {
+            today.eval("allowReads()");
+            today.advance(1100);
+            assert_eq!(today.state(), previous);
+            assert_eq!(today.eval(STATS)["played"], expected_games);
+        }
+        resume_yesterday(today, true);
+        assert_eq!(today.state()["currentGuess"], "V");
+        if !retry_first {
+            today.eval("allowReads()");
+        }
+        today.advance(1100);
+        assert_eq!(today.state()["guesses"], json!(["VICTIME"]));
+        today.eval("sessionStorage.recovered = 'yes'");
+        today.call(
+            "Emulation.setVirtualTimePolicy",
+            json!({"policy":"advance"}),
+        );
+        today.reload();
+        assert_eq!(today.eval("document.title"), "Gagné ! - SUTOM");
+        assert_eq!(today.state()["guesses"], json!(["VICTIME"]));
+    });
+}
+
+#[test]
+fn saving_totals_beside_another_draft_keeps_the_board_retry_active() {
+    for first in [false, true] {
+        let mut tab = yesterday(true);
+        tab.type_letters("alep");
+        tab.key("Enter");
+        tab.wait("document.title.startsWith('Essai 2')");
+        tab.type_letters("al");
+        assert_eq!(tab.state()["currentGuess"], "SAL");
+        retry_today(&mut tab, first, 5);
+        assert_eq!(tab.eval(STATS)["played"], 5);
+        assert_eq!(tab.eval(STATS)["currentStreak"], 1);
+    }
+}
+
+#[test]
+fn todays_retry_cannot_skip_yesterdays_unrecorded_win_or_loss() {
+    for first in [false, true] {
+        for won in [true, false] {
+            let mut tab = yesterday(true);
+            tab.eval(&deny_reads("sutom-stats"));
+            if won {
+                win(&mut tab, "alle");
+            } else {
+                for n in 1..=6 {
+                    tab.type_letters("alep");
+                    tab.key("Enter");
+                    tab.wait(&format!(
+                        "JSON.parse(localStorage['sutom-state']).guesses.length === {n}"
+                    ));
+                }
+                assert_eq!(tab.state()["gameStatus"], "lost");
+            }
+            tab.advance(100);
+            assert_eq!(tab.eval(STATS)["played"], 4);
+            retry_today(&mut tab, first, 6);
+            let totals = tab.eval(STATS);
+            assert_eq!(totals["played"], 6);
+            assert_eq!(totals["won"], if won { 5 } else { 4 });
+            assert_eq!(totals["currentStreak"], if won { 4 } else { 1 });
+        }
+    }
+}
+
+#[test]
+fn an_already_counted_win_allows_todays_totals_before_rollover() {
+    for first in [false, true] {
+        let mut tab = yesterday(true);
+        win(&mut tab, "alle");
+        tab.advance(100);
+        assert_eq!(tab.eval(STATS)["played"], 5);
+        retry_today(&mut tab, first, 6);
+        assert_eq!(tab.eval(STATS)["played"], 6);
+        assert_eq!(tab.eval(STATS)["currentStreak"], 4);
+    }
+}
+
+#[test]
+fn two_pending_wins_count_in_order_even_without_a_previous_streak() {
+    for rollover in [false, true] {
+        let mut tab = yesterday(false);
+        tab.eval(&deny_reads("sutom-state"));
+        win(&mut tab, "alle");
+        tab.advance(100);
+        tab.in_another_tab(|today| {
+            today.init(NEXT_MIDNIGHT);
+            today.media(false, true);
+            today.open();
+            today.pause();
+            today.eval(&deny_reads("sutom-stats"));
+            win(today, "ictime");
+            today.advance(100);
+            let board = today.state();
+            assert_eq!(board["guesses"], json!(["VICTIME"]));
+            assert_eq!(
+                today.eval("localStorage['sutom-stats']"),
+                serde_json::Value::Null
+            );
+            resume_yesterday(today, rollover);
+            assert_eq!(today.state(), board);
+            today.eval("allowReads()");
+            today.advance(1100);
+        });
+        tab.eval(NEXT_MIDNIGHT);
+        tab.advance(1100);
+        assert_eq!(tab.eval(STATS)["played"], 2);
+        assert_eq!(tab.eval(STATS)["currentStreak"], 2);
+        assert_eq!(tab.state()["guesses"], json!(["VICTIME"]));
+    }
+}
+
+fn close_after_winning_without_statistics(page: &mut Page) {
+    page.in_another_tab(|older| {
+        older.media(false, true);
+        older.init(&deny_reads("sutom-stats"));
+        older.open();
+        win(older, "alle");
+        assert_eq!(older.state()["guesses"], json!(["SALLE"]));
+        assert_eq!(
+            older.eval("localStorage['sutom-stats']"),
+            serde_json::Value::Null
+        );
+    });
+}
+
+fn finish_next_day(page: &mut Page) {
+    assert_eq!(page.state()["currentGuess"], "V");
+    win(page, "ictime");
+    assert_eq!(
+        page.eval(STATS),
+        json!({
+            "played":2,"won":2,"lastDayIndex":1,"currentStreak":2,"maxStreak":2,"distribution":[2,0,0,0,0,0]
+        })
+    );
+}
+
+#[test]
+fn opening_a_new_puzzle_counts_the_closed_tabs_unrecorded_win() {
+    let mut page = Page::scenario();
+    close_after_winning_without_statistics(&mut page);
+    page.init(NEXT_MIDNIGHT);
+    page.media(false, true);
+    page.open();
+    finish_next_day(&mut page);
+}
+
+#[test]
+fn a_rollover_counts_the_closed_tabs_unrecorded_win() {
+    let mut page = waiting();
+    page.pause();
+    close_after_winning_without_statistics(&mut page);
+    page.eval(NEXT_MIDNIGHT);
+    page.advance(1100);
+    page.eval("finishDownload()");
+    finish_next_day(&mut page);
+}

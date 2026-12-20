@@ -108,18 +108,22 @@ impl StatsHistory {
         !self.pending.is_empty()
     }
 
-    /// A game can reach storage before its statistics. Check pending days
-    /// against that game before rollover replaces the only saved board.
-    pub fn recover_game(&mut self, raw: &str) {
-        for game in self.pending.iter_mut().rev() {
-            if let Some(saved) = Game::restore(game.day(), raw)
-                && saved.status() != Status::Playing
-            {
-                *game = saved;
-                self.replay();
-                return;
-            }
+    /// A board can reach storage before its statistics. Recover earlier
+    /// results in day order before recording today or replacing the board.
+    pub fn recover_game(&mut self, raw: &str, today: i32) {
+        let Some(game) = Game::recovered_completion(raw, &self.pending) else {
+            return;
+        };
+        let day = game.day();
+        if self.saved.last_day_index.is_some_and(|last| day <= last) {
+            return;
         }
+        match self.pending.binary_search_by_key(&day, Game::day) {
+            Ok(i) => self.pending[i] = game,
+            Err(i) if day < today => self.pending.insert(i, game),
+            Err(_) => return,
+        }
+        self.replay();
     }
 
     pub fn reconcile(&mut self, saved: Stats) {
