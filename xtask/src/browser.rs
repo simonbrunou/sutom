@@ -172,6 +172,16 @@ impl Page {
                 .read()
                 .unwrap_or_else(|e| panic!("Chromium did not answer {method} #{}, {e}", self.id));
             let msg: Value = serde_json::from_slice(&response.into_data()).unwrap();
+            // The loader catches import errors, so exceptionThrown misses them.
+            if msg["method"] == "Runtime.consoleAPICalled" && msg["params"]["type"] == "error" {
+                let first = &msg["params"]["args"][0];
+                if let Some(message) = first["description"]
+                    .as_str()
+                    .or_else(|| first["value"].as_str())
+                {
+                    eprintln!("Browser console: {message}");
+                }
+            }
             assert_ne!(
                 msg["method"], "Runtime.exceptionThrown",
                 "page error: {}",
