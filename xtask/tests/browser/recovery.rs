@@ -15,7 +15,7 @@ fn yesterday(history: bool) -> Page {
     "#);
     }
     tab.open();
-    tab.pause();
+    tab.pause_after_dictionary();
     // Keep yesterday's tab suspended until today's tab asks it to resume.
     tab.eval(
         r#"
@@ -54,7 +54,7 @@ fn retry_today(tab: &mut Page, retry_first: bool, expected_games: u32) {
         today.open();
         // Deny reads in the first document only. Reload with normal storage.
         today.call("Page.removeScriptToEvaluateOnNewDocument", denial);
-        today.pause();
+        today.pause_after_dictionary();
         win(today, "ictime");
         today.advance(100);
         assert_eq!(today.state(), previous);
@@ -145,7 +145,7 @@ fn returning_to_a_saved_loss_counts_it_before_the_pending_win() {
         page.init(&deny_reads("sutom-state"));
         page.media(false, true);
         page.open();
-        page.pause();
+        page.pause_after_dictionary();
         win(&mut page, "ictime");
         page.click("#open-stats");
         assert_eq!(page.state()["gameStatus"], "lost");
@@ -197,7 +197,7 @@ fn two_pending_wins_count_in_order_even_without_a_previous_streak() {
             today.init(NEXT_MIDNIGHT);
             today.media(false, true);
             today.open();
-            today.pause();
+            today.pause_after_dictionary();
             today.eval(&deny_reads("sutom-stats"));
             win(today, "ictime");
             today.advance(100);

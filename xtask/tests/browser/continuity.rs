@@ -187,7 +187,7 @@ fn a_failed_statistics_read_cannot_replace_unseen_totals() {
     "#);
     page.init(&deny_reads("sutom-stats"));
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("document.title.startsWith('Gagné')");
@@ -252,7 +252,7 @@ fn a_local_win_survives_reload_after_the_game_key_recovers() {
     let mut page = Page::scenario();
     page.media(false, true);
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.eval(&deny_reads("sutom-state"));
     page.key("Enter");
@@ -318,7 +318,7 @@ fn paris_clock_changes_keep_the_existing_repeated_and_skipped_puzzle() {
     assert_eq!(page.state()["solution"], "MANCHE");
     page.type_letters("a.");
     page.click("header [data-action=stats]");
-    page.pause();
+    page.pause_after_dictionary();
     assert_eq!(
         page.eval("document.querySelector('#countdown').innerText"),
         "23:00:00"
@@ -348,7 +348,7 @@ fn midnight_moves_focus_to_close_when_share_disappears() {
     let mut page = Page::scenario();
     page.media(false, true);
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("document.title.startsWith('Gagné')");
@@ -376,7 +376,7 @@ fn midnight_moves_focus_to_close_when_share_disappears() {
 fn changing_words_cancels_the_previous_result_and_keeps_lifetime_stats() {
     let mut page = Page::scenario();
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");

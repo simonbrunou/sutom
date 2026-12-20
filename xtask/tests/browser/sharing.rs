@@ -26,8 +26,7 @@ fn completed(time: &str, attempts: &[&str]) -> Page {
     "#,
     );
     page.open();
-    page.pause();
-    // Completing a real game settles the dictionary download before any clock change.
+    page.pause_after_dictionary();
     for (i, letters) in attempts.iter().enumerate() {
         page.type_letters(letters);
         page.key("Enter");

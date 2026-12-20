@@ -125,7 +125,7 @@ fn win_without_storage() -> Page {
         }});
     "#);
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     win(&mut page, "alle");
     page
 }
@@ -486,7 +486,7 @@ fn old_result_timers_cannot_celebrate_a_win_saved_in_another_tab() {
         let mut page = Page::scenario();
         page.media(false, true);
         page.open();
-        page.pause();
+        page.pause_after_dictionary();
         page.advance(400);
         win(&mut page, "alle");
         if before_midnight != 0 {

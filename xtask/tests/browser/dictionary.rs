@@ -30,6 +30,22 @@ pub(super) fn waiting() -> Page {
 }
 
 #[test]
+fn a_delayed_dictionary_finishes_before_the_test_clock_stops() {
+    let mut page = waiting();
+    page.type_letters("alle");
+    page.key("Enter");
+    page.eval("requestAnimationFrame(finishDownload)");
+    page.pause_after_dictionary();
+    assert_eq!(
+        page.eval(
+            "performance.getEntriesByType('resource').filter(r=>r.name.endsWith('/valid-guesses.txt')).map(r=>r.decodedBodySize)"
+        ),
+        json!([include_bytes!("../../../data/valid-guesses.txt").len()])
+    );
+    page.wait("document.title.startsWith('Gagné')");
+}
+
+#[test]
 fn the_board_accepts_input_before_download_but_a_pending_submission_locks_the_row() {
     let mut page = waiting();
     page.type_letters("alep");

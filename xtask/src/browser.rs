@@ -348,6 +348,18 @@ impl Page {
         self.call("Emulation.setVirtualTimePolicy", json!({"policy":"pause"}));
     }
 
+    /// Let Chromium finish the response before freezing virtual time.
+    /// Tests that hold the fetch themselves can use `pause` directly.
+    #[track_caller]
+    pub fn pause_after_dictionary(&mut self) {
+        self.wait(
+            r#"performance.getEntriesByType('resource').some(r =>
+                r.name.endsWith('/valid-guesses.txt') &&
+                r.decodedBodySize === Number(document.body.dataset.dictionaryBytes))"#,
+        );
+        self.pause();
+    }
+
     pub fn advance(&mut self, ms: u32) {
         self.budget_expired = false;
         self.call(

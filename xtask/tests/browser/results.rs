@@ -68,7 +68,7 @@ fn statistics_round_the_win_rate_and_the_distribution_to_the_nearest_percent() {
 fn the_win_reveal_precedes_confetti_and_automatic_statistics() {
     let mut page = Page::scenario();
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");
@@ -115,7 +115,7 @@ fn either_statistics_button_cancels_the_scheduled_open() {
     for selector in ["header [data-action=stats]", ".end [data-action=stats]"] {
         let mut page = Page::scenario();
         page.open();
-        page.pause();
+        page.pause_after_dictionary();
         page.type_letters("alle");
         page.key("Enter");
         page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");
@@ -196,7 +196,7 @@ fn an_early_copy_confirmation_survives_the_win_announcement() {
         );
         page.media(false, reduced);
         page.open();
-        page.pause();
+        page.pause_after_dictionary();
         page.type_letters("alle");
         page.key("Enter");
         page.wait("JSON.parse(localStorage['sutom-state']).gameStatus === 'won'");
@@ -229,7 +229,7 @@ fn sharing_respects_cancellation_and_falls_back_to_copy_or_prompt() {
     "#);
     page.media(false, true);
     page.open();
-    page.pause();
+    page.pause_after_dictionary();
     page.type_letters("alle");
     page.key("Enter");
     page.wait("document.title.startsWith('Gagné')");
