@@ -58,6 +58,8 @@ impl Chrome {
             ])
             .arg(format!("--user-data-dir={}", profile.path().display()))
             .arg("about:blank")
+            // Browser helpers can outlive a test and hold its output pipe open.
+            .stdout(Stdio::null())
             .stderr(Stdio::from(fs::File::create(&log).unwrap()))
             .spawn()
             .expect("launch Chromium, use nix develop or set CHROME");
