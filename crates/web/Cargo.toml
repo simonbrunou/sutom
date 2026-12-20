@@ -1,0 +1,26 @@
+[package]
+name = "sutom-web"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sutom-game.workspace = true
+gloo-events = "0.3"
+gloo-timers = "0.4"
+js-sys = "0.3"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "CssStyleDeclaration", "Document", "DomTokenList", "Element", "Event",
+  "EventTarget", "HtmlButtonElement", "HtmlElement", "KeyboardEvent",
+  "MediaQueryList", "MouseEvent", "Navigator", "Node", "NodeList",
+  "Response", "Storage", "Window",
+] }

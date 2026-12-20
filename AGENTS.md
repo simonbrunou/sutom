@@ -1,61 +1,41 @@
-## Agent skills
+# Working on Sutom
 
-### Issue tracker
+Start in the repository root. In a fresh checkout run `nix develop . -c cargo fetch --locked`. The commands below assume `nix develop` or direnv. For a single command outside the shell, prefix it with `nix develop . -c`.
 
-Forgejo issues on `git.sbrn.eu` via the `fj` CLI, with the REST API for JSON reads and blocking links. See `docs/agents/issue-tracker.md`.
+## Choose a starting point
 
-### Triage labels
+| Change | Read first | Focused check |
+| --- | --- | --- |
+| Rules, scoring or saves | `crates/game/src/` and [player contracts](docs/agents/domain.md) | `cargo test --locked -p sutom-game` |
+| Word lists or puzzle dates | [Word data](data/README.md) | `cargo test --locked -p sutom-game --test schedule` |
+| Input, dialogs, accessibility or timing | `crates/web/src/` and `xtask/tests/browser/` | `cargo xtask browser --list` |
+| Layout, fonts or artwork | `site/` and [word data and artwork](data/README.md) | `cargo xtask browser layout::` |
+| Build, dependencies or deployment | `xtask/src/build.rs` and [release guide](docs/agents/release.md) | `cargo xtask check` and the affected image stage |
 
-Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Use the [glossary](GLOSSARY.md) for product terms. Revisit [the Rust client decision](docs/adr/0001-rust-client.md) before changing a crate boundary. For Forgejo tasks, read [issue tracking](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md).
 
-### Domain docs
+## Change one behavior at a time
 
-Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
-
-## Node version
-
-Coolify builds production with the build pack set on the app, `railpack` or `dockerfile`; `docs/agents/node-version.md` shows how to read it. `.nvmrc` pins Node for CI, whose `actions/setup-node` reads it through `node-version-file`, and for railpack, which builds on its major. The `Dockerfile` names the same major in its `FROM node:` line. `scripts/check-node-pins.sh` runs in CI before `npm ci` and fails when a workflow hardcodes `node-version` or when `.nvmrc`, a `FROM node:` stage and `@types/node` name different majors; its header lists every rule. Renovate's `Node.js` group moves all three in one PR.
-
-Railpack reads `engines.node` and `devEngines.runtime` in `package.json`, and a `RAILPACK_NODE_VERSION` variable on the Coolify app, before `.nvmrc`, so set Node only in `.nvmrc` and the `FROM node:` line. The dev shell reads `.nvmrc` too: `flake.nix` takes `nodejs_<major>` from the locked nixpkgs, and `.envrc` watches `.nvmrc`, so direnv rebuilds the shell on the next entry. When the locked nixpkgs lacks a new major, the shell fails naming `nodejs_<major>`: run `nix flake update`. The check's warning that the shell runs another major means the shell has not reloaded (run `direnv reload`, or start a new `nix develop`), or that nix-direnv kept the previous shell after a failed evaluation, which it reports as `Falling back to previous environment`: fix that error first.
-
-CI and production share one Node major, and production can build on an older patch of it. Why a railpack build lags CI, how to read the running patch on each build pack (the railpack query applies only while `build_pack` is `railpack`), and what to check after a Coolify upgrade are in `docs/agents/node-version.md`.
-
-CI and the `Dockerfile` install with `npm ci`, railpack with `npm install`. All of them install the tree in `package-lock.json` while it matches `package.json`. `npm ci` fails on a lockfile out of sync with `package.json`, so CI goes red on a PR that brings one. Branch protection on `main` requires that CI run to pass before a PR merges, a rule that binds neither admins nor direct pushes.
-
-## Formatting
-
-Prettier formats the repo in the SvelteKit template's style: `.prettierrc` sets tabs, single quotes, no trailing commas and a print width of 100, and `prettier-plugin-svelte` formats `.svelte` files. `npm run lint` runs `prettier --check .` before ESLint, so CI's Lint step fails on any file Prettier would change and names it: run `npm run format` and commit the result. Prettier skips the paths in `.gitignore` and `.prettierignore`.
-
-## Shell scripts
-
-`scripts/lint-shell.sh` runs ShellCheck on every tracked file that starts with `#!/usr/bin/env bash`, the one shebang the repo's scripts use, so a new script needs no list edit once it is staged. It refuses any other shell shebang (`#!/bin/bash`, `#!/bin/sh`, a CRLF line end) and a `.sh` file with no shebang, and skips other interpreters and files with no shebang, `.envrc` included. CI runs it on every PR and push to `main` with a pinned ShellCheck 0.11.0 that `.forgejo/workflows/ci.yml` checks against a sha256; the dev shell gives the same version from the locked nixpkgs, so run `scripts/lint-shell.sh` there. `.shellcheckrc` is the one place to enable or disable a check: it enables `check-extra-masked-returns`, which flags a command whose exit status the script never sees (sutom#211). Silence one finding with a `# shellcheck disable=SCxxxx` directive on its command and a comment saying why, never file-wide. `scripts/lint-shell.test.ts` runs the real `shellcheck`, so `npm run test` fails outside the dev shell when shellcheck is missing from PATH.
+1. Name the expected player action and result. Reproduce a bug before editing. For a rules change, `cargo xtask replay 0 SALEP SALLE` prints a fixed game as JSON.
+2. Add a case at the narrowest public interface that can fail for the right reason. Keep browser APIs out of `sutom-game`. Browser tests run the packaged app with a fresh profile and a fixed clock.
+3. Make the change and rerun that case. Preserve the recorded word order, save keys and French feedback unless the request changes them. Treat fixture changes as product changes.
+4. Run `cargo fmt --all` and `cargo xtask check`. For UI work, inspect the affected view with `cargo xtask serve` or the captures under `target/browser/`. Edit source files, never `build/` or `target/`.
+5. Report the behavior, the named checks and any untested paths. When several agents work together, give each separate files and one owner for integration and the final check.
 
 ## Review
 
-Paste this paragraph, as it stands, into the brief of every review sub-agent:
+Paste this paragraph into each review brief.
 
-> Make a mutation check (a scratch edit to the code under test) only in a checkout of your own, so the author and the other reviewers keep seeing the files under review in the author's checkout. Create it in one shell call, `D=$(mktemp -d) && git worktree add --detach "$D" <head sha> && echo "$D"`, and copy the path it prints. Your next shell call starts back in the author's checkout without `$D`, so start each later call with `cd <that path> &&`: install with `nix develop . -c npm ci`, then run the test file with `nix develop . -c npx vitest run <file>`. Edit files there by that path. When done, delete the checkout with `git worktree remove --force <that path>`.
+> Keep the author's checkout unchanged. Review the committed diff at the supplied SHA. Make mutation checks only in a separate checkout of that SHA reserved for you. Run `nix develop . -c cargo fetch --locked` there before testing. Use `nix develop . -c cargo test --locked -p sutom-game` for rules or `nix develop . -c cargo xtask browser FILTER` for a browser regression. Keep notes and logs in your own `mktemp -d /var/tmp/review.XXXXXX` directory. Distinguish source inspection from a reproduced failure and name the check that demonstrates it.
 
 ## Merge authority
 
-Agents may merge their own PR without asking once all three hold:
+Agents may merge their own PR without asking once all three conditions hold.
 
-- a code review ran on the diff (the `code-review` skill or the `pr-review-toolkit:code-reviewer` agent) and you fixed its real findings, nits aside (the global agent rules define a nit);
-- CI is green on the pushed SHA;
-- the pushed SHA has no conflict with `origin/main`. Run `git fetch origin` right before merging, then check that `git merge-tree --write-tree origin/main <pushed SHA>` exits 0.
+1. The `code-review` skill or `pr-review-toolkit:code-reviewer` reviewed the diff. Fix every real finding except cosmetic nits as defined in the global agent rules.
+2. CI passed on the pushed SHA.
+3. Immediately before merging, run `git fetch origin`. Require `git merge-tree --write-tree origin/main <pushed SHA>` to exit 0.
 
-When the branch is behind `main` but has no conflict, merge it as it is. The accepted risk is that two PRs that pass on their own can break `main` together. The CI run on the newest `main` commit shows such a break.
+A conflict-free branch may be behind `main`. On a conflict, merge `origin/main` into the branch, resolve it, fetch locked dependencies, rerun `cargo xtask check`, push and check all three conditions again.
 
-After every merge, check whether to wait for `main`'s CI run:
-
-1. Run `git fetch origin`. Take the merge SHA from `merge_commit_sha` in `python3 -I ~/.agents/skills/forgejo-issues/scripts/forgejo.py get sutom#<n>`.
-2. Run `git rev-parse <merge SHA>^{tree} <pushed SHA>^{tree}`. Two different hashes mean the merge commit holds files CI has not tested together, as when the branch was behind `main`, so wait (step 4).
-3. The same hash twice means the merge commit holds the files the PR's CI passed, since the PR run checks out the pushed SHA itself. To learn whether the `push` run on `main` repeats the PR run's jobs and steps on them, run `node scripts/check-push-repeats-pr.ts <pushed SHA>` in a checkout with its dependencies installed (`npm ci`). The script's header lists what it reads, the one difference this repo's CI keeps on purpose and what it cannot see. Exit 0 means skip the wait. Any other exit means wait (step 4); it printed each difference it found.
-4. To wait, run `python3 -I ~/.agents/skills/forgejo-issues/scripts/forgejo.py ci sutom --follow main` alone in its shell call (exit 3 means the run is still going, so run it again in a new call), and fix a red run in a new PR.
-5. Whatever steps 2 and 3 found, check the deploy as the last paragraph of this section says.
-
-On a conflict, merge `origin/main` into the branch, resolve it, run `npm ci && npm run lint && npm run check && npm run test && npm run build`, push, wait for CI on the new head, and check all three conditions again.
-
-The user accepts the production deploy that the merge triggers. The site is a static SPA that stores no data on the server: game state and statistics live in the player's browser (`localStorage`), which replacing the server's files does not clear.
-
-After the merge, check the deploy: `~/Projects/homelab-stacks/scripts/coolify-deploy-status.sh --no-health 33k9gghhdlx4kzdivylxuopr <merge sha>` exits 0 (`--no-health`: the container has no health check) (exit 3 means still deploying: run it again a few minutes later), then `curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://sutom.sbrn.eu/` prints `200 text/html`.
+The owner accepts the production deployment triggered by a merge. [Check main CI and the deployment](docs/agents/release.md#after-merge) after every merge.

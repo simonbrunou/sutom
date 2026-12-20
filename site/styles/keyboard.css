@@ -1,0 +1,58 @@
+.keyboard {
+	display: grid;
+	gap: clamp(5px, 0.85dvh, 7px);
+	width: 100%;
+}
+.keyboard-row {
+	display: flex;
+	gap: clamp(4px, 0.75vw, 7px);
+}
+.key {
+	display: grid;
+	place-items: center;
+	height: clamp(44px, 6.5dvh, 58px);
+	min-width: 0;
+	flex: 1;
+	font-size: clamp(1rem, 2.1dvh, 1.19rem);
+	font-weight: 780;
+	background: var(--key);
+	border-radius: clamp(7px, 1.8vw, 10px);
+	box-shadow:
+		0 2px var(--key-edge),
+		0 0 0 1px var(--key-border);
+}
+.key-wide,
+[data-key='.'] {
+	font-size: clamp(1.25rem, 3dvh, 1.56rem);
+}
+.key-wide {
+	flex: 1.55;
+}
+.key-enter,
+.key-correct {
+	background: var(--accent);
+	color: var(--on-accent);
+	box-shadow: 0 2px #1330b9;
+}
+.key-misplaced {
+	background: var(--misplaced);
+	color: var(--on-misplaced);
+	border-radius: 999px;
+	box-shadow: 0 2px #d79506;
+}
+.key-absent {
+	background: var(--absent);
+	color: var(--muted);
+}
+.key-changed {
+	animation: key-in 200ms var(--ease-out);
+}
+@keyframes key-in {
+	from {
+		transform: translateY(3px);
+	}
+}
+.key:active {
+	transform: translateY(2px);
+	box-shadow: none;
+}

@@ -1,0 +1,7 @@
+--- a/crates/game/src/feedback.rs
++++ b/crates/game/src/feedback.rs
+@@ -89,3 +89,3 @@
+         let count = &mut left[(tile.letter as u8 - b'A') as usize];
+-        if tile.mark != Mark::Correct && *count > 0 {
++        if tile.mark != Mark::Correct && *count > 1 {
+             *count -= 1;

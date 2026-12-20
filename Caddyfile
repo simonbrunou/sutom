@@ -1,13 +1,4 @@
-# Production web server for sutom on Coolify (homelab CT 126), under either
-# build pack. The Dockerfile copies this file to /etc/caddy/Caddyfile and the
-# build output to /app/build. Railpack uses this file instead of its default
-# SPA template and keeps the output in /app/build too, from
-# RAILPACK_SPA_OUTPUT_DIR=build. Railpack renders the file as a Go template,
-# comments included, so it must hold no template braces.
-#
-# Same as railpack's template except for unknown paths: they get 404.html with
-# status 404, as on Cloudflare Pages, instead of index.html with status 200.
-
+# The production image serves a static game. Unknown paths return the French 404.
 {
 	admin off
 	persist_config off
@@ -22,21 +13,25 @@
 	}
 }
 
+(response_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}
+
 :{$PORT:80} {
 	log {
 		format json
 	}
 
+	import response_headers
 	respond /health 200
 
-	header {
-		X-Content-Type-Options "nosniff"
-		-Server
-	}
+	@pages path / /*.html
+	header @pages Cache-Control "no-cache"
 
-	# SvelteKit puts a content hash in every /_app/immutable/ file name, so a new
-	# build never reuses a URL: browsers and Cloudflare may keep them for a year.
-	# Without this, Cloudflare's 4 h Browser Cache TTL applied instead.
+	# The asset directory name includes a digest of its contents.
 	@immutable path /_app/immutable/*
 	header @immutable Cache-Control "public, max-age=31536000, immutable"
 
@@ -51,6 +46,8 @@
 	}
 
 	handle_errors 404 {
+		import response_headers
+		header Cache-Control "no-store"
 		rewrite * /404.html
 		file_server
 	}

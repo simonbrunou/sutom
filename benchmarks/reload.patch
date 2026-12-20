@@ -1,0 +1,7 @@
+--- a/crates/game/src/stats.rs
++++ b/crates/game/src/stats.rs
+@@ -29,3 +29,3 @@
+         let day = game.day();
+-        if game.status() == Status::Playing || self.last_day_index.is_some_and(|last| day <= last) {
++        if game.status() == Status::Playing || self.last_day_index.is_some_and(|last| day < last) {
+             return false;
