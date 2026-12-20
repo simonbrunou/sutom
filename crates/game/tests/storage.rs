@@ -149,6 +149,31 @@ fn a_saved_loss_takes_priority_even_when_the_tab_has_more_unwritten_wins() {
 }
 
 #[test]
+fn a_recovered_game_corrects_its_unwritten_result_before_statistics_catch_up() {
+    let mut history = StatsHistory::default();
+    assert!(history.record(&finished(0, true)));
+    assert!(history.record(&finished(1, true)));
+    for raw in [
+        "{".to_string(),
+        Game::new(0).save(),
+        finished(2, false).save(),
+    ] {
+        history.recover_game(&raw);
+        assert_eq!(history.totals().current_streak(), 2);
+    }
+    let loss = finished(0, false).save();
+    for _ in 0..2 {
+        history.recover_game(&loss);
+        assert_eq!(history.totals().played(), 2);
+        assert_eq!(history.totals().current_streak(), 1);
+        assert_eq!(history.totals().win_percent(), 50);
+    }
+    history.mark_saved();
+    history.recover_game(&finished(0, true).save());
+    assert_eq!(history.totals().win_percent(), 50);
+}
+
+#[test]
 fn win_rates_round_exact_halves_up_even_for_large_saves() {
     for (won, played, expected) in [
         (29, 200, 15),

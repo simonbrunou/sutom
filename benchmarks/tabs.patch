@@ -5,7 +5,7 @@
 -        self.timers.outcome = Some(self.puzzle_timer(reveal_ms, App::announce));
 +        self.timers.outcome = Some(Timeout::new(reveal_ms, || {
 +            update(|app| {
-+                app.refresh_clock();
++                app.tick();
 +                app.announce();
 +            })
 +        }));

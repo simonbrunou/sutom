@@ -10,7 +10,7 @@ fn percent(part: u32, total: u32) -> u32 {
     ((100 * u64::from(part) + total / 2) / total) as u32
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     played: u32,
@@ -94,9 +94,9 @@ impl Stats {
 /// result so it can be counted against the history recovered from storage.
 #[derive(Default)]
 pub struct StatsHistory {
-    totals: Stats,
-    saved_progress: (Option<i32>, u32),
+    saved: Stats,
     pending: Vec<Game>,
+    totals: Stats,
 }
 
 impl StatsHistory {
@@ -104,15 +104,37 @@ impl StatsHistory {
         &self.totals
     }
 
-    pub fn reconcile(&mut self, mut saved: Stats) {
+    pub fn has_pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// A game can reach storage before its statistics. Check pending days
+    /// against that game before rollover replaces the only saved board.
+    pub fn recover_game(&mut self, raw: &str) {
+        for game in self.pending.iter_mut().rev() {
+            if let Some(saved) = Game::restore(game.day(), raw)
+                && saved.status() != Status::Playing
+            {
+                *game = saved;
+                self.replay();
+                return;
+            }
+        }
+    }
+
+    pub fn reconcile(&mut self, saved: Stats) {
         // Compare persisted histories before replay. Unwritten wins can
         // outnumber the saved games and conceal a loss on the same day.
-        if saved.progress() < self.saved_progress {
+        if saved.progress() < self.saved.progress() {
             return;
         }
-        self.saved_progress = saved.progress();
-        self.pending.retain(|game| saved.record(game));
-        self.totals = saved;
+        self.saved = saved;
+        self.replay();
+    }
+
+    fn replay(&mut self) {
+        self.totals.clone_from(&self.saved);
+        self.pending.retain(|game| self.totals.record(game));
     }
 
     pub fn record(&mut self, game: &Game) -> bool {
@@ -124,7 +146,7 @@ impl StatsHistory {
     }
 
     pub fn mark_saved(&mut self) {
-        self.saved_progress = self.totals.progress();
+        self.saved.clone_from(&self.totals);
         self.pending.clear();
     }
 }

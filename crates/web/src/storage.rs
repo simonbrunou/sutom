@@ -6,12 +6,12 @@ pub const STATE: &str = "sutom-state";
 pub const STATS: &str = "sutom-stats";
 pub const THEME: &str = "sutom-theme";
 
-pub fn game(day: i32) -> Result<Option<Game>, JsValue> {
-    Ok(read(STATE)?.and_then(|raw| Game::restore(day, &raw)))
+pub fn state() -> Result<Option<String>, JsValue> {
+    read(STATE)
 }
 
-pub fn load_or_start(day: i32) -> Game {
-    let Ok(raw) = read(STATE) else {
+pub fn load_or_start(day: i32, state: Result<Option<String>, JsValue>) -> Game {
+    let Ok(raw) = state else {
         return Game::new(day);
     };
     let game = raw
