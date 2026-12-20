@@ -8,3 +8,9 @@
 *.log
 .DS_Store
 .claude/settings.local.json
+
+# Existing checkouts can still contain output from the previous toolchain.
+/node_modules/
+/.svelte-kit/
+/coverage/
+/dist/
