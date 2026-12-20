@@ -4,6 +4,7 @@ mod browser {
     mod continuity;
     mod controls;
     mod dictionary;
+    mod driver;
     mod layout;
     mod package;
     mod results;
