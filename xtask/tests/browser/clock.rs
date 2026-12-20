@@ -143,6 +143,44 @@ fn playing_an_earlier_day_and_reloading_preserves_both_wins() {
 }
 
 #[test]
+fn the_draft_and_valid_results_survive_a_damaged_guess_and_reload() {
+    let mut page = Page::scenario();
+    open(&mut page);
+    page.eval(
+        r#"
+        const win = {solution:'VICTIME', guesses:['VICTIME'], currentGuess:'',
+            gameStatus:'won', maxAttempts:6, completedDayIndex:1};
+        const damaged = {...win, solution:'PREMIERE', completedDayIndex:3,
+            guesses:['P' + String.fromCharCode(0xd800) + 'REMIER']};
+        const loss = {...win, solution:'ARGENT', guesses:Array(6).fill('ABSENT'),
+            gameStatus:'lost', completedDayIndex:2};
+        localStorage.setItem('sutom-state', JSON.stringify({
+            solution:'SALLE', guesses:[], currentGuess:'SA', gameStatus:'playing',
+            maxAttempts:6, unrecordedResults:[win, damaged, loss]
+        }));
+        "#,
+    );
+    reload_board(&mut page);
+    let board = page.state();
+    assert_eq!(board["currentGuess"], "SA");
+    let results = &board["unrecordedResults"];
+    assert_eq!(results[0]["completedDayIndex"], 1);
+    assert_eq!(results[1]["completedDayIndex"], 2);
+    assert_eq!(results.as_array().unwrap().len(), 2);
+    reload_board(&mut page);
+    assert_eq!(page.state(), board);
+    assert_eq!(page.eval(STATS), Value::Null);
+
+    page.eval("window.now = Date.parse('2024-01-04T11:00:00Z')");
+    page.advance(1100);
+    assert_eq!(
+        page.eval(STATS),
+        json!({"played":2, "won":1, "currentStreak":0, "maxStreak":1,
+               "lastDayIndex":2, "distribution":[1,0,0,0,0,0]})
+    );
+}
+
+#[test]
 fn a_second_tab_restores_the_displaced_win_on_its_own_day() {
     let mut page = Page::scenario();
     leave_day_one_unrecorded(&mut page);

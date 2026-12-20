@@ -1,7 +1,7 @@
 use super::{ATTEMPTS, Game, Status, answer};
 use crate::puzzle::{answer_position, is_word};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::value::RawValue;
 
 // Keep the localStorage format readable by the previous release during a rollback.
 #[derive(Serialize, Deserialize)]
@@ -59,19 +59,20 @@ impl Game {
         serde_json::to_string(&board).expect("a game save contains only strings and numbers")
     }
 
-    // Validate each displaced result independently. A damaged entry must
-    // not invalidate today's draft or the other dated games.
+    // Split the array before decoding strings or numbers. One invalid
+    // UTF-16 escape or oversized number can otherwise hide every result.
     pub(crate) fn displaced_results(raw: &str) -> impl Iterator<Item = Self> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
-        struct Results {
-            unrecorded_results: Vec<Value>,
+        struct Results<'a> {
+            #[serde(borrow)]
+            unrecorded_results: Vec<&'a RawValue>,
         }
         serde_json::from_str::<Results>(raw)
             .into_iter()
             .flat_map(|saved| saved.unrecorded_results)
             .filter_map(|value| {
-                let result: Save = serde_json::from_value(value).ok()?;
+                let result: Save = serde_json::from_str(value.get()).ok()?;
                 Self::from_save(result.completed_day_index?, result)
             })
     }
@@ -124,9 +125,18 @@ impl Game {
             };
         }
         match Self::from_save(self.day(), saved) {
-            Some(game) if game == *self => FinishRecovery::Confirmed,
-            Some(game) if game.status() != Status::Playing => FinishRecovery::Adopt(game),
-            _ => FinishRecovery::Save,
+            Some(game) => self.recovery_for_same_puzzle(game),
+            None => FinishRecovery::Save,
+        }
+    }
+
+    pub(crate) fn recovery_for_same_puzzle(&self, saved: Self) -> FinishRecovery {
+        if saved == *self {
+            FinishRecovery::Confirmed
+        } else if saved.status() == Status::Playing {
+            FinishRecovery::Save
+        } else {
+            FinishRecovery::Adopt(saved)
         }
     }
 

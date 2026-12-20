@@ -354,6 +354,35 @@ fn only_dated_valid_displaced_finishes_contribute_to_recovered_totals() {
 }
 
 #[test]
+fn an_unreadable_entry_does_not_discard_other_dated_results() {
+    let draft = Game::new(0);
+    let mut history = StatsHistory::default();
+    history.recover_game(&finished(1, true).save(), 0);
+    history.recover_game(&finished(2, false).save(), 0);
+    let original = history.save_game(&draft);
+
+    // Keep the invalid string and number in their original JSON spelling.
+    for damaged in [
+        r#"{"guesses":["P\ud800REMIER"]}"#,
+        r#"{"completedDayIndex":1e400}"#,
+        r#"{"guesses":["\udfff"]}"#,
+    ] {
+        for index in 0..=2 {
+            let mut board: Value = serde_json::from_str(&original).unwrap();
+            board["unrecordedResults"]
+                .as_array_mut()
+                .unwrap()
+                .insert(index, json!("DAMAGED"));
+            let raw = board.to_string().replace(r#""DAMAGED""#, damaged);
+            assert_eq!(Game::restore(0, &raw), Some(draft.clone()));
+            let mut restored = StatsHistory::default();
+            restored.recover_game(&raw, 0);
+            assert_eq!(restored.save_game(&draft), original, "{damaged} at {index}");
+        }
+    }
+}
+
+#[test]
 fn a_recovered_result_goes_between_pending_days_and_only_counts_once() {
     for won in [false, true] {
         let mut history = StatsHistory::default();

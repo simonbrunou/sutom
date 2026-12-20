@@ -137,9 +137,7 @@ impl StatsHistory {
 
     pub fn finish_recovery(&self, game: &Game, raw: Option<&str>) -> FinishRecovery {
         match self.restore_game(game.day(), raw) {
-            Some(saved) if saved == *game => FinishRecovery::Confirmed,
-            Some(saved) if saved.status() != Status::Playing => FinishRecovery::Adopt(saved),
-            Some(_) => FinishRecovery::Save,
+            Some(saved) => game.recovery_for_same_puzzle(saved),
             None => game.finish_recovery(raw),
         }
     }
