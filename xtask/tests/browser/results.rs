@@ -183,6 +183,42 @@ fn six_misses_show_the_word_but_only_share_feedback() {
 }
 
 #[test]
+fn an_early_copy_confirmation_survives_the_win_announcement() {
+    for reduced in [true, false] {
+        let mut page = Page::scenario();
+        page.init(
+            r#"
+            navigator.share = undefined;
+            Object.defineProperty(navigator, 'clipboard', {
+                value: {writeText: async text => { window.copied = text; }}
+            });
+        "#,
+        );
+        page.media(false, reduced);
+        page.open();
+        page.pause();
+        page.type_letters("alle");
+        page.key("Enter");
+        page.wait("JSON.parse(localStorage['sutom-state']).gameStatus === 'won'");
+        if !reduced {
+            page.click("header [data-action=stats]");
+            page.key("Escape");
+        }
+        page.click(".share-link");
+        assert_eq!(
+            page.eval("window.copied"),
+            "SUTOM - 1 janvier 2024\n1/6\n\n🟦🟦🟦🟦🟦"
+        );
+        page.advance(900);
+        assert_eq!(
+            page.eval("document.querySelector('#toast').innerText"),
+            "Copié dans le presse-papier",
+            "reduced motion = {reduced}"
+        );
+    }
+}
+
+#[test]
 fn sharing_respects_cancellation_and_falls_back_to_copy_or_prompt() {
     let mut page = Page::scenario();
     page.init(r#"
@@ -195,7 +231,7 @@ fn sharing_respects_cancellation_and_falls_back_to_copy_or_prompt() {
     page.open();
     page.type_letters("alle");
     page.key("Enter");
-    page.wait("document.title.startsWith('Gagné')");
+    page.wait("document.querySelector('#toast').innerText === 'Génial !'");
     page.click(".share-link");
     assert_eq!(
         page.eval("[window.invoked,window.copied,window.prompted]"),

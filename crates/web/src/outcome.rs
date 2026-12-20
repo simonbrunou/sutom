@@ -15,6 +15,10 @@ const PRAISE: [&str; ATTEMPTS] = [
 
 impl App {
     pub fn schedule_outcome(&mut self, reveal_ms: u32) {
+        // Clear any draft error. A copy confirmation after submission takes
+        // precedence over the delayed result message.
+        self.timers.toast = None;
+        Self::clear_toast();
         self.timers.outcome = Some(Timeout::new(reveal_ms, || update(App::announce)));
         self.timers.auto_stats = Some(Timeout::new(reveal_ms + 2000, || {
             update(|app| {
@@ -28,10 +32,11 @@ impl App {
 
     fn announce(&mut self) {
         self.tick();
+        let show_message = !self.dialog.is_open() && self.timers.toast.is_none();
         let game = self.session.game();
         match game.status() {
             Status::Won => {
-                if !self.dialog.is_open() {
+                if show_message {
                     self.toast(PRAISE[game.guesses().len() - 1], Toast::Success, 1800);
                 }
                 confetti();
@@ -39,7 +44,7 @@ impl App {
                 platform::vibrate(&[40, 50, 40, 50, 80]);
             }
             Status::Lost => {
-                if !self.dialog.is_open() {
+                if show_message {
                     self.toast(
                         &format!("Le mot était : {}", game.solution()),
                         Toast::Error,
