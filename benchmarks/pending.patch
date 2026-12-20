@@ -1,6 +1,6 @@
 --- a/crates/web/src/lib.rs
 +++ b/crates/web/src/lib.rs
-@@ -150,3 +150,2 @@
+@@ -156,3 +156,2 @@
                  self.save();
 -                self.dialog.refresh(self.session.game(), &self.stats);
                  if reveal_ms > 0 {

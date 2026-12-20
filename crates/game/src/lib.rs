@@ -1,7 +1,7 @@
 //! Sutom's game rules, saved games and daily puzzle sequence.
 
 mod puzzle;
-pub use puzzle::{Dictionary, answer, day_index};
+pub use puzzle::{GuessList, answer, day_index};
 
 mod game;
 pub use game::{ATTEMPTS, Game, Reject, Status};

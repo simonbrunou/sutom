@@ -1,6 +1,6 @@
 # Evaluate a coding agent on Sutom
 
-Use these repair exercises to compare changes to the development workflow. Each starts at a working commit and introduces one regression. A maintainer prepares a copy and gives the agent only the game directory and the chosen prompt. These are public practice cases. They cannot establish an independent model ranking.
+Use these repair exercises to compare changes to the development workflow. Each starts at a working commit and introduces one regression. A maintainer gives the agent the exported game directory and one prompt. The directory includes this guide, so the agent can read all prompts, focused checks and scoring rules. These public practice cases cannot establish an independent model ranking.
 
 ## Choose a prompt
 

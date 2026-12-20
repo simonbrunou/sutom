@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, anyhow, ensure};
 use serde_json::{Value, json};
 use std::fs;
-use sutom_game::{Dictionary, Game};
+use sutom_game::{Game, GuessList};
 
 pub fn run(args: &[String]) -> Result<()> {
     let day = args
@@ -9,7 +9,7 @@ pub fn run(args: &[String]) -> Result<()> {
         .context("usage: cargo xtask replay DAY [WORD ...]")?
         .parse::<i32>()
         .context("DAY must be a puzzle number, for example 0")?;
-    let list = Dictionary::parse(&fs::read_to_string("data/valid-guesses.txt")?)
+    let list = GuessList::parse(&fs::read_to_string("data/valid-guesses.txt")?)
         .context("empty guess list")?;
     let mut game = Game::new(day);
     for input in &args[1..] {

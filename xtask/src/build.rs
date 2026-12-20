@@ -30,8 +30,10 @@ pub fn site() -> Result<()> {
     fs::rename(&assets, site.join("_app/immutable").join(&hash))?;
 
     copy_files("static", &site)?;
+    let head = fs::read_to_string("site/head.html")?;
     for name in ["index.html", "404.html"] {
-        let template = fs::read_to_string(Path::new("site").join(name))?;
+        let template =
+            fs::read_to_string(Path::new("site").join(name))?.replace("@HEAD@", head.trim_end());
         fs::write(
             site.join(name),
             page(&template, &origin, &base, &hash, bytes)?,

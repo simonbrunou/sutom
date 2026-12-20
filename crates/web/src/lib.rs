@@ -15,7 +15,7 @@ use dialog::{Dialog, Panel};
 use dom::{by_id, show, text};
 use gloo_timers::callback::Timeout;
 use std::cell::RefCell;
-use sutom_game::{Change, Dictionary, Game, Key, Reject, Session, Stats, Status};
+use sutom_game::{Change, Game, GuessList, Key, Reject, Session, Stats, Status};
 use wasm_bindgen::prelude::*;
 
 thread_local! {
@@ -49,6 +49,12 @@ struct Timers {
     confetti: Option<Timeout>,
 }
 
+enum Toast {
+    Success,
+    Info,
+    Error,
+}
+
 struct App {
     session: Session,
     stats: Stats,
@@ -60,10 +66,10 @@ struct App {
 impl App {
     fn new() -> Self {
         let day = Clock::now().day;
-        let game = storage::read("sutom-state")
+        let game = storage::read(storage::STATE)
             .and_then(|raw| Game::restore(day, &raw))
             .unwrap_or_else(|| Game::new(day));
-        let stats = storage::read("sutom-stats")
+        let stats = storage::read(storage::STATS)
             .and_then(|raw| Stats::restore(&raw))
             .unwrap_or_default();
         Self {
@@ -84,9 +90,9 @@ impl App {
     }
 
     fn save(&mut self) {
-        storage::write("sutom-state", &self.session.game().save());
+        storage::write(storage::STATE, &self.session.game().save());
         if self.stats.record(self.session.game()) {
-            storage::write("sutom-stats", &self.stats.save());
+            storage::write(storage::STATS, &self.stats.save());
         }
     }
 
@@ -112,13 +118,13 @@ impl App {
         if change != Change::Ignored {
             self.timers.reveal = None;
         }
-        if change == Change::Edited {
+        if matches!(change, Change::Draft { .. }) {
             platform::vibrate(if key == Key::Erase { &[8] } else { &[5] });
         }
         self.apply(change);
     }
 
-    fn loaded(&mut self, words: Option<Dictionary>) {
+    fn loaded(&mut self, words: Option<GuessList>) {
         self.tick();
         let change = self.session.loaded(words);
         self.apply(change);
@@ -127,20 +133,20 @@ impl App {
     fn apply(&mut self, change: Change) {
         match change {
             Change::Ignored | Change::Rejected(Reject::Finished) => return,
-            Change::Edited => self.save(),
-            Change::Waiting => {}
+            Change::Draft { changed: true } => self.save(),
+            Change::Draft { changed: false } | Change::Waiting => {}
             Change::Fetch => platform::fetch_words(),
             Change::Unavailable => self.toast(
                 "Dictionnaire indisponible, rechargez la page",
-                "error",
+                Toast::Error,
                 4000,
             ),
             Change::Rejected(reason) => {
                 if reason == Reject::Incomplete {
-                    self.toast("Pas assez de lettres", "info", 1800);
+                    self.toast("Pas assez de lettres", Toast::Info, 1800);
                     platform::vibrate(&[40]);
                 } else {
-                    self.toast("Mot non reconnu", "error", 1800);
+                    self.toast("Mot non reconnu", Toast::Error, 1800);
                     platform::vibrate(&[30, 40, 30]);
                 }
                 self.board.shake(Some(self.session.game().guesses().len()));
@@ -176,9 +182,13 @@ impl App {
         }
     }
 
-    fn toast(&mut self, message: &str, variant: &str, ms: u32) {
+    fn toast(&mut self, message: &str, variant: Toast, ms: u32) {
         let toast = by_id("toast");
-        toast.set_class_name(&format!("toast toast-{variant}"));
+        toast.set_class_name(match variant {
+            Toast::Success => "toast toast-success",
+            Toast::Info => "toast toast-info",
+            Toast::Error => "toast toast-error",
+        });
         text(&toast, message);
         self.timers.toast = Some(Timeout::new(ms, Self::clear_toast));
     }

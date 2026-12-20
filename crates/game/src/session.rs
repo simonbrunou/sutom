@@ -1,4 +1,4 @@
-use crate::{Dictionary, Game, Reject, Status};
+use crate::{Game, GuessList, Reject, Status};
 use std::collections::BTreeSet;
 
 pub const REVEAL_STAGGER_MS: u32 = 105;
@@ -14,7 +14,7 @@ pub enum Key {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Change {
     Ignored,
-    Edited,
+    Draft { changed: bool },
     Waiting,
     Fetch,
     Unavailable,
@@ -24,7 +24,7 @@ pub enum Change {
 
 enum Words {
     Loading { submitted: bool },
-    Ready(Dictionary),
+    Ready(GuessList),
     Retry,
 }
 
@@ -79,15 +79,15 @@ impl Session {
             return Change::Ignored;
         }
         self.finish_reveal();
-        match key {
+        let changed = match key {
             Key::Letter(ch) => self.game.type_letter(ch),
             Key::Erase => self.game.erase(),
             Key::Enter => return self.enter(),
-        }
-        Change::Edited
+        };
+        Change::Draft { changed }
     }
 
-    pub fn loaded(&mut self, words: Option<Dictionary>) -> Change {
+    pub fn loaded(&mut self, words: Option<GuessList>) -> Change {
         let Words::Loading { submitted } = self.words else {
             return Change::Ignored;
         };

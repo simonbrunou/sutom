@@ -1,5 +1,5 @@
 use crate::dom::{attr, by_id, child, show};
-use crate::{App, platform, update};
+use crate::{App, Toast, platform, update};
 use gloo_timers::callback::Timeout;
 use js_sys::Math::random;
 use sutom_game::{ATTEMPTS, Status};
@@ -32,7 +32,7 @@ impl App {
         match game.status() {
             Status::Won => {
                 if !self.dialog.is_open() {
-                    self.toast(PRAISE[game.guesses().len() - 1], "success", 1800);
+                    self.toast(PRAISE[game.guesses().len() - 1], Toast::Success, 1800);
                 }
                 confetti();
                 self.timers.confetti = Some(Timeout::new(4200, clear_confetti));
@@ -42,7 +42,7 @@ impl App {
                 if !self.dialog.is_open() {
                     self.toast(
                         &format!("Le mot était : {}", game.solution()),
-                        "error",
+                        Toast::Error,
                         1800,
                     );
                 }

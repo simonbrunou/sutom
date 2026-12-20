@@ -77,11 +77,11 @@ fn keydown(event: &KeyboardEvent) {
 }
 
 fn parse_key(value: &str) -> Option<Key> {
-    match value {
-        "Enter" | "ENTER" => Some(Key::Enter),
-        "Backspace" | "BACK" => Some(Key::Erase),
+    match value.to_uppercase().as_str() {
+        "ENTER" => Some(Key::Enter),
+        "BACKSPACE" | "BACK" => Some(Key::Erase),
         "." => Some(Key::Letter('.')),
-        s if s.len() == 1 && s.as_bytes()[0].is_ascii_alphabetic() => {
+        s if s.len() == 1 && s.as_bytes()[0].is_ascii_uppercase() => {
             Some(Key::Letter(s.as_bytes()[0] as char))
         }
         _ => None,

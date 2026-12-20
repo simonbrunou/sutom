@@ -1,12 +1,12 @@
 use sha2::{Digest, Sha256};
-use sutom_game::{Dictionary, Game, Mark, answer};
+use sutom_game::{Game, GuessList, Mark, answer};
 
 #[test]
 fn matches_every_puzzle_and_one_scored_guess_per_day_at_66113bd() {
-    // Each line is a day. The old app scored the first matching guess other
-    // than the answer. Keep those inputs fixed even if the guess list changes.
+    // For each day we picked the first matching non-answer and recorded its
+    // score with the old app. Keep those inputs fixed across guess-list edits.
     let fixture = include_str!("fixtures/66113bd.txt");
-    let list = Dictionary::parse(include_str!("../../../data/valid-guesses.txt")).unwrap();
+    let list = GuessList::parse(include_str!("../../../data/valid-guesses.txt")).unwrap();
     assert_eq!(fixture.lines().count(), 2536);
     for (day, line) in fixture.lines().enumerate() {
         let [solution, guess, marks] = line.split(' ').collect::<Vec<_>>().try_into().unwrap();
@@ -50,7 +50,7 @@ fn the_legacy_puzzle_clock_counts_elapsed_time_between_local_midnights() {
 #[test]
 fn the_guess_list_accepts_every_answer_and_keeps_non_answers() {
     let source = include_str!("../../../data/valid-guesses.txt");
-    let list = sutom_game::Dictionary::parse(source).unwrap();
+    let list = GuessList::parse(source).unwrap();
     assert_eq!(source.lines().count(), 85_602);
     assert_eq!(
         hex::encode(Sha256::digest(source)),
@@ -64,14 +64,13 @@ fn the_guess_list_accepts_every_answer_and_keeps_non_answers() {
 }
 
 #[test]
-fn dictionary_filters_normalizes_and_rejects_an_empty_response() {
-    let list = sutom_game::Dictionary::parse("maison\nabc\nCHAT-ON\n  Jardin \nANTICONSTITUTION\n")
-        .unwrap();
+fn guess_list_filters_normalizes_and_rejects_an_empty_response() {
+    let list = GuessList::parse("maison\nabc\nCHAT-ON\n  Jardin \nANTICONSTITUTION\n").unwrap();
     for word in ["maison", "JARDIN"] {
         assert!(list.contains(word));
     }
     for word in ["", "abc", "CHAT-ON", "M.ISON", "ANTICONSTITUTION", "🍎"] {
         assert!(!list.contains(word));
     }
-    assert!(sutom_game::Dictionary::parse("<html></html>").is_none());
+    assert!(GuessList::parse("<html></html>").is_none());
 }

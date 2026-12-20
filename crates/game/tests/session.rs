@@ -1,4 +1,4 @@
-use sutom_game::{Change, Dictionary, Game, Key, Reject, Session, Status};
+use sutom_game::{Change, Game, GuessList, Key, Reject, Session, Status};
 
 fn draft(session: &mut Session, text: &str) {
     for ch in text.chars() {
@@ -6,8 +6,31 @@ fn draft(session: &mut Session, text: &str) {
     }
 }
 
-fn words() -> Option<Dictionary> {
-    Dictionary::parse("SALEP\nSALLE\nVICTIME")
+fn words() -> Option<GuessList> {
+    GuessList::parse("SALEP\nSALLE\nVICTIME")
+}
+
+#[test]
+fn erasing_the_locked_initial_finishes_a_reveal_without_editing_the_save() {
+    let mut session = Session::new(Game::new(0), false);
+    session.loaded(words());
+    draft(&mut session, "alep");
+    assert_eq!(
+        session.press(Key::Letter('x')),
+        Change::Draft { changed: false }
+    );
+    session.press(Key::Enter);
+    assert!(session.displayed().guesses().is_empty());
+    let save = session.game().save();
+    assert_eq!(session.press(Key::Erase), Change::Draft { changed: false });
+    assert_eq!(session.displayed().guesses(), ["SALEP"]);
+    assert_eq!(session.game().save(), save);
+    assert_eq!(
+        session.press(Key::Letter('a')),
+        Change::Draft { changed: true }
+    );
+    assert_eq!(session.press(Key::Erase), Change::Draft { changed: true });
+    assert_eq!(session.game().draft(), "S");
 }
 
 #[test]

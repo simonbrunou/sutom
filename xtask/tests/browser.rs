@@ -3,5 +3,6 @@ mod browser {
     mod controls;
     mod dictionary;
     mod layout;
+    mod package;
     mod results;
 }

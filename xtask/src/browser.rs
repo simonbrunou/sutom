@@ -16,6 +16,10 @@ const LIMIT: Duration = Duration::from_secs(20);
 fn url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
+        if let Ok(value) = env::var("SUTOM_TEST_PORT") {
+            let port: std::num::NonZeroU16 = value.parse().expect("invalid SUTOM_TEST_PORT");
+            return format!("http://127.0.0.1:{port}/");
+        }
         let server = crate::Preview::new().unwrap();
         let url = server.url();
         thread::spawn(move || server.serve());
@@ -170,7 +174,12 @@ impl Page {
     }
 
     pub fn open(&mut self) {
-        self.call("Page.navigate", json!({"url":url()}));
+        let response = self.call("Page.navigate", json!({"url":url()}));
+        assert!(
+            response["errorText"].is_null(),
+            "cannot open {}: {response}",
+            url()
+        );
         self.wait("document.querySelector('[role=gridcell]') !== null");
     }
 
@@ -209,9 +218,7 @@ impl Page {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(format!("{name}.png")), self.png()).unwrap();
     }
-}
 
-impl Page {
     pub fn key(&mut self, key: &str) {
         self.modified_key(key, 0);
     }
@@ -295,17 +302,13 @@ impl Page {
     pub fn state(&mut self) -> Value {
         self.eval("JSON.parse(localStorage['sutom-state'])")
     }
-}
 
-impl Page {
     pub fn reload(&mut self) {
         self.eval("window.wasHere = true");
         self.call("Page.reload", json!({}));
         self.wait("!window.wasHere && !!document.querySelector('[role=gridcell]')");
     }
-}
 
-impl Page {
     pub fn pause(&mut self) {
         self.call("Emulation.setVirtualTimePolicy", json!({"policy":"pause"}));
     }
@@ -322,9 +325,7 @@ impl Page {
             self.eval("0");
         }
     }
-}
 
-impl Page {
     pub fn viewport(&mut self, width: u32, height: u32) {
         self.call(
             "Emulation.setDeviceMetricsOverride",

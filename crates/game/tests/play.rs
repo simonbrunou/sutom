@@ -1,4 +1,4 @@
-use sutom_game::{Dictionary, Game, Reject, Status};
+use sutom_game::{Game, GuessList, Reject, Status};
 
 fn type_word(game: &mut Game, word: &str) {
     for letter in word.chars().skip(1) {
@@ -6,8 +6,8 @@ fn type_word(game: &mut Game, word: &str) {
     }
 }
 
-fn words() -> Dictionary {
-    Dictionary::parse("SALEP\nSALLE\nSABLE\nSALSA\n").unwrap()
+fn words() -> GuessList {
+    GuessList::parse("SALEP\nSALLE\nSABLE\nSALSA\n").unwrap()
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn winning_on_the_sixth_try_beats_losing_and_both_results_lock_input() {
 fn duplicate_letters_spend_exact_matches_first_and_keep_the_best_key() {
     use sutom_game::Mark::{Absent, Correct, Misplaced};
     let mut game = Game::new(0);
-    let list = Dictionary::parse("SEELS\nSELLE\nSALSA\nSALLE").unwrap();
+    let list = GuessList::parse("SEELS\nSELLE\nSALSA\nSALLE").unwrap();
     for (word, expected) in [
         ("SEELS", [Correct, Misplaced, Absent, Correct, Absent]),
         ("SELLE", [Correct, Absent, Correct, Correct, Correct]),

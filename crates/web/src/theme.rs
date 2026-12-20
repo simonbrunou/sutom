@@ -24,7 +24,7 @@ pub fn toggle() {
     let choice = if dark(&root) { "light" } else { "dark" };
     attr(&root, "data-theme", choice);
     sync(&root);
-    storage::write("sutom-theme", choice);
+    storage::write(storage::THEME, choice);
 }
 
 fn sync(root: &Element) {

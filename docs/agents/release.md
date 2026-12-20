@@ -13,7 +13,32 @@ Run `cargo xtask check` in the Nix shell. It runs rustfmt, Clippy on the host an
 
 Coolify must use the Dockerfile build pack on `main` with `PUBLIC_SITE_URL=https://sutom.sbrn.eu`. Keep port 80. The production server runs Caddy. The [Caddyfile](../../Caddyfile) asks caches to revalidate the home page and gives content-addressed assets a one-year lifetime. A missing path returns the French 404 with status 404.
 
-To test a package change, run the two Docker commands in the workflow with `PUBLIC_SITE_URL` exported. Check the home page, the WebAssembly content type, the dictionary and the 404 on a running image. Keep the Caddy dependency override until the official image includes `golang.org/x/net` v0.62.0 or later.
+Keep the Caddy dependency override until the official image includes `golang.org/x/net` v0.62.0 or later.
+
+## Test a local image
+
+The workflow keeps its build output in the Docker cache. To run the production image, use the following block in the Nix shell with Docker Buildx available. It loads a local image, publishes a free loopback port and removes its own container and tag on exit.
+
+```sh
+bash <<'SH'
+set -eu
+export PUBLIC_SITE_URL=https://sutom.sbrn.eu
+name="sutom-test-$(git rev-parse --short HEAD)-$$"
+image="sutom-local:$name"
+docker buildx build --target runner --build-arg PUBLIC_SITE_URL --load --tag "$image" .
+trap 'docker image rm "$image"' EXIT
+docker run --detach --name "$name" --publish 127.0.0.1::80 "$image"
+trap 'docker rm --force --volumes "$name"; docker image rm "$image"' EXIT
+address=$(docker port "$name" 80/tcp)
+curl --fail --silent --retry 5 --retry-delay 1 --retry-all-errors --max-time 5 "http://$address/health" || {
+  docker logs "$name"
+  exit 1
+}
+cargo xtask browser --port "${address##*:}"
+SH
+```
+
+The suite runs against the container without rebuilding the app. It checks the home page, WebAssembly, dictionary, French 404 and game interactions. In `a_partial_draft_survives_reload`, Chromium uses 1 January 2024 in Paris. It submits `SALEP`, types `A.` after the given `S` and reloads. It erases the dot, types `LLE`, submits `SALLE` and checks that the next reload shows one win.
 
 ## After merge
 

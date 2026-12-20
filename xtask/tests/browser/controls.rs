@@ -254,6 +254,21 @@ fn the_skip_link_moves_focus_to_the_board_and_shortcuts_and_composition_are_igno
 }
 
 #[test]
+fn physical_keys_are_uppercased_before_checking_for_one_ascii_letter() {
+    let mut page = Page::scenario();
+    page.init("window.now = Date.parse('2024-01-02T11:00:00Z')");
+    page.media(false, true);
+    page.open();
+    page.type_letters("éßſ");
+    assert_eq!(page.state()["currentGuess"], "VS");
+    page.key("Backspace");
+    page.type_letters("ıctıme");
+    assert_eq!(page.state()["currentGuess"], "VICTIME");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Gagné')");
+}
+
+#[test]
 fn the_touch_keyboard_works_on_a_phone_and_releases_focus_after_a_tap() {
     let mut page = Page::scenario();
     page.call(

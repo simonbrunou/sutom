@@ -1,5 +1,9 @@
 use crate::dom::window;
 
+pub const STATE: &str = "sutom-state";
+pub const STATS: &str = "sutom-stats";
+pub const THEME: &str = "sutom-theme";
+
 pub fn read(key: &str) -> Option<String> {
     window().local_storage().ok()??.get_item(key).ok()?
 }

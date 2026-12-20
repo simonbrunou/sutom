@@ -2,6 +2,49 @@ use serde_json::{Value, json};
 use xtask::browser::Page;
 
 #[test]
+fn ignored_edits_preserve_a_win_saved_by_another_tab() {
+    let won = json!({"solution":"SALLE","guesses":["SALLE"],"currentGuess":"","gameStatus":"won","maxAttempts":6});
+    for (draft, key) in [("", "Backspace"), ("alep", "x")] {
+        let mut page = Page::scenario();
+        page.open();
+        page.type_letters(draft);
+        // Another tab has finished while this one still shows the old draft.
+        page.eval(&format!(
+            "localStorage['sutom-state']=JSON.stringify({won})"
+        ));
+        page.key(key);
+        assert_eq!(page.state(), won, "{key}");
+        page.reload();
+        assert_eq!(page.eval("document.title"), "Gagné ! - SUTOM");
+    }
+}
+
+#[test]
+fn a_partial_draft_survives_reload_and_the_result_counts_once() {
+    let mut page = Page::scenario();
+    page.media(false, true);
+    page.open();
+    page.type_letters("alep");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Essai 2')");
+    page.type_letters("a.");
+    page.reload();
+    assert_eq!(page.state()["guesses"], json!(["SALEP"]));
+    assert_eq!(page.state()["currentGuess"], "SA.");
+    page.key("Backspace");
+    page.type_letters("lle");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Gagné')");
+    page.reload();
+    assert_eq!(page.state()["guesses"], json!(["SALEP", "SALLE"]));
+    assert_eq!(page.state()["gameStatus"], "won");
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats'])"),
+        json!({"played":1,"won":1,"currentStreak":1,"maxStreak":1,"lastDayIndex":0,"distribution":[0,1,0,0,0,0]})
+    );
+}
+
+#[test]
 fn the_previous_saves_are_read_before_any_write_and_a_restored_win_can_be_shared() {
     let mut page = Page::scenario();
     page.media(false, true);

@@ -1,4 +1,4 @@
-use crate::{Dictionary, answer};
+use crate::{GuessList, answer};
 use serde::{Deserialize, Serialize};
 
 pub const ATTEMPTS: usize = 6;
@@ -64,22 +64,23 @@ impl Game {
         }
     }
 
-    pub fn type_letter(&mut self, letter: char) {
+    pub fn type_letter(&mut self, letter: char) -> bool {
         if self.status() == Status::Playing
             && self.draft.len() < self.solution().len()
             && (letter.is_ascii_alphabetic() || letter == '.')
         {
             self.draft.push(letter.to_ascii_uppercase());
+            true
+        } else {
+            false
         }
     }
 
-    pub fn erase(&mut self) {
-        if self.draft.len() > 1 {
-            self.draft.pop();
-        }
+    pub fn erase(&mut self) -> bool {
+        self.draft.len() > 1 && self.draft.pop().is_some()
     }
 
-    pub fn submit(&mut self, list: &Dictionary) -> Result<Status, Reject> {
+    pub fn submit(&mut self, list: &GuessList) -> Result<Status, Reject> {
         if self.status() != Status::Playing {
             return Err(Reject::Finished);
         }

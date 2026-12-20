@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail, ensure};
 use std::env;
+use std::num::NonZeroU16;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -12,6 +13,7 @@ Run from the checkout with cargo xtask <command>
   build                   Package the browser app in build/
   serve                   Build and serve on a free loopback port
   browser [FILTER]        Build and run Chromium scenarios, use --list for names
+  browser --port PORT     Run the suite against a site already on 127.0.0.1
   artwork                 Render the icons and social card into target/artwork/
   check                   Run the code and browser checks used by CI";
 
@@ -27,7 +29,7 @@ fn main() -> Result<()> {
             println!("{}", preview.url());
             preview.serve();
         }
-        Some("browser") if args.len() <= 2 => browser(args.get(1).map(String::as_str))?,
+        Some("browser") => browser(&args[1..])?,
         Some("replay") => replay::run(&args[1..])?,
         Some("artwork") if args.len() == 1 => run(
             "cargo",
@@ -78,24 +80,26 @@ fn check() -> Result<()> {
         ],
     )?;
     run("cargo", &["test", "--locked", "--workspace"])?;
-    browser(None)
+    browser(&[])
 }
 
 fn run(name: &str, args: &[&str]) -> Result<()> {
-    println!("> {name} {}", args.join(" "));
-    let status = Command::new(name)
+    execute(Command::new(name), args)
+}
+
+fn execute(mut command: Command, args: &[&str]) -> Result<()> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let display = format!("{name} {}", args.join(" "));
+    println!("> {display}");
+    let status = command
         .args(args)
         .status()
         .with_context(|| format!("start {name} in the Nix dev shell"))?;
-    ensure!(
-        status.success(),
-        "{name} {} failed ({status})",
-        args.join(" ")
-    );
+    ensure!(status.success(), "{display} failed ({status})");
     Ok(())
 }
 
-fn browser(filter: Option<&str>) -> Result<()> {
+fn browser(options: &[String]) -> Result<()> {
     let mut args = vec![
         "test",
         "--locked",
@@ -108,26 +112,41 @@ fn browser(filter: Option<&str>) -> Result<()> {
         "--",
         "--test-threads=1",
     ];
-    if let Some("--list") = filter {
-        args.push("--list");
-        return run("cargo", &args);
+    let mut cargo = Command::new("cargo");
+    match options {
+        [arg] if arg == "--list" => {
+            args.push("--list");
+            return run("cargo", &args);
+        }
+        [flag, port] if flag == "--port" => {
+            let port = port
+                .parse::<NonZeroU16>()
+                .context("expected a port from 1 to 65535")?;
+            println!("Testing http://127.0.0.1:{port}/");
+            cargo.env("SUTOM_TEST_PORT", port.to_string());
+            return execute(cargo, &args);
+        }
+        [] => {}
+        [name] => {
+            // libtest exits successfully on a typo that selects zero cases.
+            let listing = Command::new("cargo")
+                .args(&args)
+                .arg("--list")
+                .stderr(Stdio::inherit())
+                .output()?;
+            ensure!(
+                listing.status.success(),
+                "failed to list Chromium scenarios"
+            );
+            check_filter(std::str::from_utf8(&listing.stdout)?, name)?;
+            args.push(name);
+        }
+        _ => bail!("{HELP}"),
     }
-    if let Some(name) = filter {
-        // libtest exits successfully on a typo that selects zero cases.
-        let listing = Command::new("cargo")
-            .args(&args)
-            .arg("--list")
-            .stderr(Stdio::inherit())
-            .output()?;
-        ensure!(
-            listing.status.success(),
-            "failed to list Chromium scenarios"
-        );
-        check_filter(std::str::from_utf8(&listing.stdout)?, name)?;
-        args.push(name);
-    }
+    // A normal check must always exercise the site it builds.
+    cargo.env_remove("SUTOM_TEST_PORT");
     build::site()?;
-    run("cargo", &args)
+    execute(cargo, &args)
 }
 
 fn check_filter(listing: &str, name: &str) -> Result<()> {
@@ -148,5 +167,13 @@ fn focused_checks_require_a_scenario_name_match() {
     assert!(check_filter(list, "skip_link").is_ok());
     for filter in ["", "skip_link_typo", "test", "--ignored"] {
         assert!(check_filter(list, filter).is_err(), "{filter}");
+    }
+}
+
+#[test]
+fn an_invalid_browser_target_cannot_silently_run_the_local_suite() {
+    for arg in ["0", "65536", "127.0.0.1:8080", "abc", ""] {
+        let error = browser(&["--port".into(), arg.into()]).unwrap_err();
+        assert!(error.to_string().contains("expected a port"), "{error}");
     }
 }

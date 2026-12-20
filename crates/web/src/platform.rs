@@ -1,6 +1,6 @@
 use crate::dom::{document, window};
 use js_sys::{Array, Function, Object, Promise, Reflect};
-use sutom_game::Dictionary;
+use sutom_game::GuessList;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::Response;
@@ -12,7 +12,7 @@ pub fn fetch_words() {
     });
 }
 
-async fn download() -> Result<Dictionary, JsValue> {
+async fn download() -> Result<GuessList, JsValue> {
     let body = document().body().ok_or("missing body")?;
     let url = body
         .get_attribute("data-dictionary")
@@ -33,7 +33,7 @@ async fn download() -> Result<Dictionary, JsValue> {
     if text.len().to_string() != bytes {
         return Err("incomplete dictionary".into());
     }
-    Dictionary::parse(&text).ok_or_else(|| "empty dictionary".into())
+    GuessList::parse(&text).ok_or_else(|| "empty dictionary".into())
 }
 
 // Browser methods can be missing or throw before returning a promise.
@@ -74,7 +74,9 @@ pub fn share(text: String) {
         let copy = Reflect::get(&navigator, &"clipboard".into())
             .and_then(|clipboard| invoke(&clipboard, "writeText", &JsValue::from_str(&text)));
         if settled(copy).await.is_ok() {
-            crate::update(|app| app.toast("Copié dans le presse-papier", "success", 2000));
+            crate::update(|app| {
+                app.toast("Copié dans le presse-papier", crate::Toast::Success, 2000)
+            });
         } else {
             let _ = window().prompt_with_message_and_default("Copiez ce texte :", &text);
         }

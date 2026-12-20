@@ -10,7 +10,7 @@ Start in the repository root. In a fresh checkout run `nix develop . -c cargo fe
 | Word lists or puzzle dates | [Word data](data/README.md) | `cargo test --locked -p sutom-game --test schedule` |
 | Input, dialogs, accessibility or timing | `crates/web/src/` and `xtask/tests/browser/` | `cargo xtask browser --list` |
 | Layout, fonts or artwork | `site/` and [word data and artwork](data/README.md) | `cargo xtask browser layout::` |
-| Build, dependencies or deployment | `xtask/src/build.rs` and [release guide](docs/agents/release.md) | `cargo xtask check` and the affected image stage |
+| Build, dependencies or deployment | `xtask/src/build.rs` and [release guide](docs/agents/release.md) | `cargo xtask check` and [the local image test](docs/agents/release.md#test-a-local-image) |
 
 Use the [glossary](GLOSSARY.md) for product terms. Revisit [the Rust client decision](docs/adr/0001-rust-client.md) before changing a crate boundary. For Forgejo tasks, read [issue tracking](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md).
 

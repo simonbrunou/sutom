@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use sutom_game::{Dictionary, Game, Status};
+use sutom_game::{Game, GuessList, Status};
 
 fn saved() -> Value {
     json!({"solution":"SALLE","guesses":["SALEP"],"currentGuess":"S.","gameStatus":"playing","maxAttempts":6})
@@ -17,7 +17,7 @@ fn the_legacy_format_round_trips_partial_and_completed_games() {
     for letter in "ALLE".chars() {
         game.type_letter(letter);
     }
-    game.submit(&Dictionary::parse("SALLE").unwrap()).unwrap();
+    game.submit(&GuessList::parse("SALLE").unwrap()).unwrap();
     let won = json!({"solution":"SALLE","guesses":["SALEP","SALLE"],"currentGuess":"","gameStatus":"won","maxAttempts":6});
     assert_eq!(serde_json::from_str::<Value>(&game.save()).unwrap(), won);
     assert_eq!(
@@ -34,7 +34,7 @@ fn an_old_lowercase_draft_can_be_submitted() {
     let mut game = Game::restore(0, &state.to_string()).unwrap();
     assert_eq!(game.guesses(), ["SALEP"]);
     assert_eq!(
-        game.submit(&Dictionary::parse("SALLE").unwrap()),
+        game.submit(&GuessList::parse("SALLE").unwrap()),
         Ok(Status::Won)
     );
 }
