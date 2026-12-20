@@ -49,7 +49,7 @@ On recovery, keep a share in progress if the saved result has the same puzzle an
 
 If a retry finds a valid board for another puzzle, leave that board intact. Keep retrying the local board even if its statistics have reached storage. Saving the totals does not confirm the board.
 
-Before replacing a board at startup or rollover, check for a completed game whose statistics may still be missing. Insert earlier dated results among pending games in day order. A saved result takes priority over a pending result for the same day. An [undated save](../adr/0001-rust-client.md#compatibility) can restore today's puzzle or correct a pending game with a matching solution. It cannot supply a missing date for another puzzle.
+Before replacing a board at startup or rollover, check for a completed game whose statistics may still be missing. Count it before any later pending result, even if the clock has moved back before both games. A saved result takes priority over a pending result for the same day. An [undated save](../adr/0001-rust-client.md#compatibility) can restore today's puzzle or correct a pending game with a matching solution. It cannot supply a missing date for another puzzle.
 
 Retry pending results and refresh open statistics on clock ticks. When statistics become readable again, count only the unsaved results after the saved `lastDayIndex`. A `null` index can accompany existing totals. The next successful statistics write includes the recovered results.
 

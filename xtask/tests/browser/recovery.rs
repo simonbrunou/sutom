@@ -129,6 +129,50 @@ fn todays_retry_cannot_skip_yesterdays_unrecorded_win_or_loss() {
 }
 
 #[test]
+fn returning_to_a_saved_loss_counts_it_before_the_pending_win() {
+    for recover_first in [true, false] {
+        let mut page = Page::scenario();
+        page.init(NEXT_MIDNIGHT);
+        page.init(
+            r#"
+            localStorage['sutom-state'] = JSON.stringify({
+                solution:'SALLE', guesses:Array(6).fill('SALEP'), currentGuess:'',
+                gameStatus:'lost', maxAttempts:6, completedDayIndex:0
+            });
+        "#,
+        );
+        page.init(&deny_reads("sutom-state"));
+        page.media(false, true);
+        page.open();
+        page.pause();
+        win(&mut page, "ictime");
+        page.click("#open-stats");
+        assert_eq!(page.state()["gameStatus"], "lost");
+        assert_eq!(
+            page.eval("localStorage['sutom-stats']"),
+            serde_json::Value::Null
+        );
+
+        let back = "window.now = Date.parse('2024-01-01T12:00:00Z')";
+        let recover = "allowReads()";
+        page.eval(if recover_first { recover } else { back });
+        page.advance(1100);
+        page.eval(if recover_first { back } else { recover });
+        page.advance(2200);
+        assert_eq!(
+            page.eval(
+                "['pill','played','rate','streak'].map(id=>document.getElementById(id).innerText)"
+            ),
+            json!(["Perdu", "2", "50", "1"])
+        );
+        assert_eq!(
+            page.eval(STATS),
+            json!({"played":2,"won":1,"lastDayIndex":1,"currentStreak":1,"maxStreak":1,"distribution":[1,0,0,0,0,0]})
+        );
+    }
+}
+
+#[test]
 fn an_already_counted_win_allows_todays_totals_before_rollover() {
     for first in [false, true] {
         let mut tab = yesterday(true);

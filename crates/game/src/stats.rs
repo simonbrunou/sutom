@@ -33,12 +33,16 @@ impl Stats {
         serde_json::to_string(self).expect("all stats fields are numeric or null")
     }
 
+    fn can_record(&self, game: &Game) -> bool {
+        game.status() != Status::Playing && self.last_day_index.is_none_or(|last| game.day() > last)
+    }
+
     /// Returns true only if the caller needs to persist a new result.
     pub fn record(&mut self, game: &Game) -> bool {
-        let day = game.day();
-        if game.status() == Status::Playing || self.last_day_index.is_some_and(|last| day <= last) {
+        if !self.can_record(game) {
             return false;
         }
+        let day = game.day();
         self.played = self.played.saturating_add(1);
         if game.status() == Status::Won {
             self.won = self.won.saturating_add(1);
@@ -114,13 +118,13 @@ impl StatsHistory {
         let Some(game) = Game::recovered_completion(raw, &self.pending) else {
             return;
         };
-        let day = game.day();
-        if self.saved.last_day_index.is_some_and(|last| day <= last) {
+        if !self.saved.can_record(&game) {
             return;
         }
-        match self.pending.binary_search_by_key(&day, Game::day) {
+        match self.pending.binary_search_by_key(&game.day(), Game::day) {
             Ok(i) => self.pending[i] = game,
-            Err(i) if day < today => self.pending.insert(i, game),
+            // The clock can move back before both the board and a later pending finish.
+            Err(i) if game.day() < today || i < self.pending.len() => self.pending.insert(i, game),
             Err(_) => return,
         }
         self.replay();
@@ -141,11 +145,17 @@ impl StatsHistory {
         self.pending.retain(|game| self.totals.record(game));
     }
 
+    /// A restored game can precede pending results. Use the last saved
+    /// day for deduplication and rebuild the streak in puzzle order.
     pub fn record(&mut self, game: &Game) -> bool {
-        if !self.totals.record(game) {
+        if !self.saved.can_record(game) {
             return false;
         }
-        self.pending.push(game.clone());
+        let Err(i) = self.pending.binary_search_by_key(&game.day(), Game::day) else {
+            return false;
+        };
+        self.pending.insert(i, game.clone());
+        self.replay();
         true
     }
 

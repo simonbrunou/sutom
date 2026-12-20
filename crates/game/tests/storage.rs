@@ -203,6 +203,41 @@ fn a_completed_board_cannot_win_the_next_occurrence_of_the_same_word() {
 }
 
 #[test]
+fn a_game_restored_after_a_clock_reversal_precedes_later_unwritten_results() {
+    let mut history = StatsHistory::default();
+    assert!(history.record(&finished(-1, true)));
+    history.mark_saved();
+    assert!(history.record(&finished(2, true)));
+    assert!(history.record(&finished(0, true)));
+    assert!(history.record(&finished(1, false)));
+    assert!(!history.record(&finished(1, true)));
+    assert!(!history.record(&finished(-2, true)));
+    assert!(!history.record(&Game::new(3)));
+    assert_eq!(history.totals().played(), 4);
+    assert_eq!(history.totals().win_percent(), 75);
+    assert_eq!(history.totals().max_streak(), 2);
+    assert_eq!(history.totals().current_streak(), 1);
+    history.mark_saved();
+    assert!(!history.record(&finished(1, true)));
+    assert!(!history.has_pending());
+}
+
+#[test]
+fn a_clock_before_both_games_still_counts_the_earlier_board() {
+    let mut history = StatsHistory::default();
+    history.record(&finished(1, true));
+    history.recover_game(&finished(2, true).save(), -1);
+    assert_eq!(history.totals().played(), 1);
+    let loss = finished(0, false).save();
+    for today in [-1, 0, 1] {
+        history.recover_game(&loss, today);
+        assert_eq!(history.totals().played(), 2);
+        assert_eq!(history.totals().win_percent(), 50);
+        assert_eq!(history.totals().current_streak(), 1);
+    }
+}
+
+#[test]
 fn a_recovered_result_goes_between_pending_days_and_only_counts_once() {
     for won in [false, true] {
         let mut history = StatsHistory::default();

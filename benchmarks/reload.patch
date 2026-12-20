@@ -1,7 +1,7 @@
 --- a/crates/game/src/stats.rs
 +++ b/crates/game/src/stats.rs
-@@ -38,3 +38,3 @@
-         let day = game.day();
--        if game.status() == Status::Playing || self.last_day_index.is_some_and(|last| day <= last) {
-+        if game.status() == Status::Playing || self.last_day_index.is_some_and(|last| day < last) {
-             return false;
+@@ -36,3 +36,3 @@
+     fn can_record(&self, game: &Game) -> bool {
+-        game.status() != Status::Playing && self.last_day_index.is_none_or(|last| game.day() > last)
++        game.status() != Status::Playing && self.last_day_index.is_none_or(|last| game.day() >= last)
+     }
