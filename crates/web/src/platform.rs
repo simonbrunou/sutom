@@ -55,7 +55,7 @@ pub fn vibrate(durations: &[u32]) {
     let _ = invoke(&window().navigator(), "vibrate", &pattern);
 }
 
-pub fn share(text: String) {
+pub fn share(generation: u64, text: String) {
     let navigator = window().navigator();
     let data = Object::new();
     // Call share in the click handler while the browser grants user activation.
@@ -65,15 +65,21 @@ pub fn share(text: String) {
         let Err(error) = settled(native).await else {
             return;
         };
+        let still_current = || crate::update(|app| app.is_current(generation));
         if Reflect::get(&error, &"name".into())
             .ok()
             .is_some_and(|name| name == "AbortError")
+            || !still_current()
         {
             return;
         }
         let copy = Reflect::get(&navigator, &"clipboard".into())
             .and_then(|clipboard| invoke(&clipboard, "writeText", &JsValue::from_str(&text)));
-        if settled(copy).await.is_ok() {
+        let copied = settled(copy).await.is_ok();
+        if !still_current() {
+            return;
+        }
+        if copied {
             crate::update(|app| {
                 app.toast("Copié dans le presse-papier", crate::Toast::Success, 2000)
             });

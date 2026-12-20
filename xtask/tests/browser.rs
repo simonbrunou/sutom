@@ -5,5 +5,6 @@ mod browser {
     mod layout;
     mod package;
     mod results;
+    mod sharing;
     mod tabs;
 }

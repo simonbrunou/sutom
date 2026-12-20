@@ -57,6 +57,7 @@ enum Toast {
 
 struct App {
     session: Session,
+    // The clock can leave an index and return to it during a native share.
     puzzle_generation: u64,
     stats: Stats,
     board: Board,
@@ -110,7 +111,7 @@ impl App {
         }
     }
 
-    fn refresh_clock(&mut self) {
+    fn refresh_clock(&mut self) -> Clock {
         let now = Clock::now();
         text(&by_id("date"), &now.label);
         text(&by_id("next"), &now.countdown);
@@ -125,6 +126,17 @@ impl App {
             }
             self.show_restored_game();
         }
+        now
+    }
+
+    fn prepare_share(&mut self) -> Option<(u64, String)> {
+        let generation = self.puzzle_generation;
+        let now = self.refresh_clock();
+        if generation != self.puzzle_generation {
+            return None;
+        }
+        let text = self.session.game().share_text(&now.share_date)?;
+        Some((generation, text))
     }
 
     fn is_current(&mut self, generation: u64) -> bool {
