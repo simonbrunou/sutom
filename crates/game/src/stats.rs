@@ -121,16 +121,25 @@ impl StatsHistory {
     }
 
     pub fn restore_game(&self, day: i32, raw: Option<&str>) -> Option<Game> {
-        self.unrecorded
-            .get(&day)
-            .cloned()
-            .or_else(|| Game::restore(day, raw?))
+        if let Some(result) = self.unrecorded.get(&day) {
+            return Some(result.clone());
+        }
+        let raw = raw?;
+        // Another tab can record the statistics while the rows are still
+        // stored alongside a different draft. A dated finish beats a draft.
+        match Game::restore(day, raw) {
+            Some(game) if game.status() != Status::Playing => Some(game),
+            draft => Game::displaced_results(raw)
+                .find(|g| g.day() == day)
+                .or(draft),
+        }
     }
 
     pub fn finish_recovery(&self, game: &Game, raw: Option<&str>) -> FinishRecovery {
-        match self.unrecorded.get(&game.day()) {
-            Some(saved) if saved == game => FinishRecovery::Confirmed,
-            Some(saved) => FinishRecovery::Adopt(saved.clone()),
+        match self.restore_game(game.day(), raw) {
+            Some(saved) if saved == *game => FinishRecovery::Confirmed,
+            Some(saved) if saved.status() != Status::Playing => FinishRecovery::Adopt(saved),
+            Some(_) => FinishRecovery::Save,
             None => game.finish_recovery(raw),
         }
     }

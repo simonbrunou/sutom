@@ -54,7 +54,9 @@ If a retry finds a valid board for another puzzle, leave that board intact. Keep
 
 Before replacing a board at startup or rollover, check for a completed game whose statistics may still be missing. Count it before any later pending result, even if the clock has moved back before both games. A saved result takes priority over a pending result for the same day.
 
-If the clock moves back before a dated finish reaches the totals, keep that finish in the optional `unrecordedResults` array of `sutom-state` when writing a different board. Restore its rows on its day. Count the result when its day arrives, when the clock moves past it or before counting a later pending finish. Once the tab sees saved totals that cover that day, omit the entry on the next board write.
+If the clock moves back before a dated finish reaches the totals, keep that finish in the optional `unrecordedResults` array of `sutom-state` when writing a different board. Count the result when its day arrives, when the clock moves past it or before counting a later pending finish.
+
+Restore the saved rows on their day even if another tab has already counted the result. Once the tab sees saved totals that cover that day, omit the entry on the next board write. The array keeps no permanent history.
 
 An [undated save](../adr/0001-rust-client.md#compatibility) that matches today's answer belongs to today, even if the same word appears in the pending results. Keep that date in this tab while the stored board stays unchanged. A different answer can correct a matching pending result but cannot establish a missing date.
 

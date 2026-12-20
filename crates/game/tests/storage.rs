@@ -296,6 +296,40 @@ fn a_reload_keeps_only_the_displaced_boards_still_missing_from_persisted_totals(
 }
 
 #[test]
+fn recording_statistics_does_not_hide_displaced_rows_still_in_the_save() {
+    // On day 2536 the stored draft and the completed board share an answer.
+    for (day, won) in [(1, true), (1, false), (2536, true), (2536, false)] {
+        let result = finished(day, won);
+        let draft = Game::new(0);
+        let mut history = StatsHistory::default();
+        history.recover_game(&result.save(), 0);
+        let snapshot = history.save_game(&draft);
+
+        let mut totals = Stats::default();
+        assert!(totals.record(&result));
+        let mut reloaded = StatsHistory::default();
+        reloaded.reconcile(totals.clone());
+        reloaded.recover_game(&snapshot, day);
+        assert_eq!(
+            reloaded.restore_game(day, Some(&snapshot)),
+            Some(result.clone())
+        );
+        assert_eq!(
+            reloaded.finish_recovery(&finished(day, !won), Some(&snapshot)),
+            FinishRecovery::Adopt(result.clone())
+        );
+        assert_eq!(
+            reloaded.finish_recovery(&result, Some(&snapshot)),
+            FinishRecovery::Confirmed
+        );
+        assert!(!reloaded.record(&result));
+        assert_eq!(reloaded.totals(), &totals);
+        assert!(!reloaded.has_pending());
+        assert_eq!(reloaded.save_game(&draft), draft.save());
+    }
+}
+
+#[test]
 fn only_dated_valid_displaced_finishes_contribute_to_recovered_totals() {
     let mut draft = saved();
     let as_json = |game: Game| serde_json::from_str::<Value>(&game.save()).unwrap();

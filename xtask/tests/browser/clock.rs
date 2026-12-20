@@ -13,6 +13,15 @@ fn open(page: &mut Page) {
     page.pause_after_dictionary();
 }
 
+fn reload_board(page: &mut Page) {
+    page.call(
+        "Emulation.setVirtualTimePolicy",
+        json!({"policy":"advance"}),
+    );
+    page.reload();
+    page.pause_after_dictionary();
+}
+
 #[test]
 fn an_undated_loss_counts_once_when_the_same_word_returns() {
     for (read_first, full) in [(false, false), (true, false), (true, true)] {
@@ -124,12 +133,7 @@ fn playing_an_earlier_day_and_reloading_preserves_both_wins() {
         assert_eq!(page.eval(STATS)["lastDayIndex"], 0);
         assert_eq!(page.eval(STATS)["played"], 1);
         if reload {
-            page.call(
-                "Emulation.setVirtualTimePolicy",
-                json!({"policy":"advance"}),
-            );
-            page.reload();
-            page.pause_after_dictionary();
+            reload_board(&mut page);
             assert_eq!(page.state()["guesses"], json!(["SALLE"]));
         }
         page.eval(DAY_TWO);
@@ -174,14 +178,23 @@ fn an_open_tab_checks_displaced_results_before_editing_its_draft() {
     assert_eq!(page.state(), earlier);
     assert_eq!(page.eval("document.title"), "Gagné ! - SUTOM");
     assert_eq!(page.eval(STATS)["played"], 1);
+    let totals = page.eval(STATS);
+    reload_board(&mut page);
+    assert_eq!(page.state()["guesses"], json!(["VICTIME"]));
+    assert_eq!(page.eval("document.title"), "Gagné ! - SUTOM");
+    assert_eq!(page.eval(STATS), totals);
 }
 
 #[test]
 fn a_displaced_loss_overrides_a_provisional_win_without_replacing_the_other_draft() {
     let mut page = Page::scenario();
     page.init(DAY_ONE);
-    page.init(&deny_reads("sutom-state"));
+    let denial = page.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({"source":deny_reads("sutom-state")}),
+    );
     open(&mut page);
+    page.call("Page.removeScriptToEvaluateOnNewDocument", denial);
     win(&mut page, "ictime");
     page.in_another_tab(|earlier| {
         earlier.init(
@@ -202,4 +215,9 @@ fn a_displaced_loss_overrides_a_provisional_win_without_replacing_the_other_draf
     assert_eq!(page.eval("document.title"), "Perdu - SUTOM");
     assert_eq!(page.eval(STATS)["won"], 0);
     assert_eq!(page.state(), draft);
+    let totals = page.eval(STATS);
+    reload_board(&mut page);
+    assert_eq!(page.state()["guesses"], json!(vec!["VILLAGE"; 6]));
+    assert_eq!(page.eval("document.title"), "Perdu - SUTOM");
+    assert_eq!(page.eval(STATS), totals);
 }
