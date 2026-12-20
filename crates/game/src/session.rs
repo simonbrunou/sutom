@@ -63,13 +63,19 @@ impl Session {
         if day == self.game.day() {
             return false;
         }
-        self.game = Game::new(day);
+        self.replace_game(Game::new(day));
+        true
+    }
+
+    /// Keep the guess list and motion preference. The pending submission
+    /// and reveal belong to the game being replaced.
+    pub fn replace_game(&mut self, game: Game) {
+        self.game = game;
         self.before_reveal = None;
         self.changed_keys.clear();
         if let Words::Loading { submitted } = &mut self.words {
             *submitted = false;
         }
-        true
     }
 
     pub fn press(&mut self, key: Key) -> Change {

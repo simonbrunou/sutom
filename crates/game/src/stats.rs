@@ -33,6 +33,14 @@ impl Stats {
         serde_json::to_string(self).expect("all stats fields are numeric or null")
     }
 
+    /// Another tab may have recorded a result. A failed write can also leave
+    /// the in-memory statistics ahead of the saved copy.
+    pub fn adopt_newer(&mut self, saved: Self) {
+        if saved.last_day_index > self.last_day_index {
+            *self = saved;
+        }
+    }
+
     /// Returns true only if the caller needs to persist a new result.
     pub fn record(&mut self, game: &Game) -> bool {
         let day = game.day();

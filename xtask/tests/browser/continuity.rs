@@ -126,6 +126,19 @@ fn denied_storage_or_a_full_quota_does_not_block_the_game_or_theme_switch() {
             page.eval("document.querySelector('#played').innerText"),
             "1"
         );
+        page.key("Escape");
+        page.eval("window.now = Date.parse('2024-01-01T23:00:00Z')");
+        page.type_letters("ictime");
+        page.key("Enter");
+        assert_eq!(
+            page.eval("document.querySelector('#result').innerText"),
+            "VICTIME en 1 essai"
+        );
+        page.click(".end [data-action=stats]");
+        assert_eq!(
+            page.eval("['played','streak'].map(id => document.getElementById(id).innerText)"),
+            json!(["2", "2"])
+        );
     }
 }
 

@@ -104,24 +104,46 @@ impl Page {
             id: 0,
             budget_expired: false,
         };
-        let target = page.call("Target.createTarget", json!({"url":"about:blank"}));
-        page.session = page.call(
+        page.attach_tab();
+        page
+    }
+
+    fn attach_tab(&mut self) -> Value {
+        let target = self.call("Target.createTarget", json!({"url":"about:blank"}));
+        self.session = self.call(
             "Target.attachToTarget",
             json!({"targetId":target["targetId"],"flatten":true}),
         )["sessionId"]
             .take();
-        page.call("Page.enable", json!({}));
-        page.call("Runtime.enable", json!({}));
-        page
+        self.call("Page.enable", json!({}));
+        self.call("Runtime.enable", json!({}));
+        target
     }
 
     pub fn scenario() -> Self {
         let mut page = Self::blank();
-        page.call(
+        page.set_clock();
+        page
+    }
+
+    /// Run a second tab with the same storage and its own controllable clock.
+    pub fn in_another_tab(&mut self, play: impl FnOnce(&mut Page)) {
+        let original = std::mem::take(&mut self.session);
+        let target = self.attach_tab();
+        self.set_clock();
+        play(self);
+        self.session = Value::Null;
+        self.call("Target.closeTarget", target);
+        self.session = original;
+        self.call("Page.bringToFront", json!({}));
+    }
+
+    fn set_clock(&mut self) {
+        self.call(
             "Emulation.setTimezoneOverride",
             json!({"timezoneId":"Europe/Paris"}),
         );
-        page.init(
+        self.init(
             r#"
             const RealDate = Date;
             window.now = RealDate.parse('2024-01-01T11:00:00Z');
@@ -131,7 +153,6 @@ impl Page {
             };
         "#,
         );
-        page
     }
 
     pub fn call(&mut self, method: &str, params: Value) -> Value {
@@ -156,7 +177,9 @@ impl Page {
                 "page error: {}",
                 msg["params"]
             );
-            if msg["method"] == "Emulation.virtualTimeBudgetExpired" {
+            if msg["method"] == "Emulation.virtualTimeBudgetExpired"
+                && msg["sessionId"] == self.session
+            {
                 self.budget_expired = true;
             }
             if msg["id"] == self.id {

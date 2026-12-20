@@ -102,7 +102,10 @@ fn click(event: &MouseEvent) {
     match button.get_attribute("data-action").as_deref() {
         Some("theme") => crate::theme::toggle(),
         Some("rules") => update(|app| app.dialog.open(Panel::Rules)),
-        Some("stats") => update(App::open_stats),
+        Some("stats") => update(|app| {
+            app.sync_game();
+            app.open_stats();
+        }),
         Some("share") => {
             let date = crate::Clock::now().share_date;
             if let Some(text) = update(|app| app.session.game().share_text(&date)) {

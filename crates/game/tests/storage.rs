@@ -102,6 +102,18 @@ fn statistics_only_record_finished_games_newer_than_the_last_result() {
 }
 
 #[test]
+fn older_statistics_cannot_undo_a_result_still_in_memory() {
+    let mut stats = sutom_game::Stats::default();
+    assert!(stats.record(&finished(1, true)));
+    let saved = sutom_game::Stats::restore(&stats.save()).unwrap();
+    assert!(stats.record(&finished(2, true)));
+    stats.adopt_newer(saved);
+    assert_eq!(stats.played(), 2);
+    assert_eq!(stats.current_streak(), 2);
+    assert!(!stats.record(&finished(2, true)));
+}
+
+#[test]
 fn win_rates_round_exact_halves_up_even_for_large_saves() {
     for (won, played, expected) in [
         (29, 200, 15),

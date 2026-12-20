@@ -30,7 +30,7 @@ fn update<R>(f: impl FnOnce(&mut App) -> R) -> R {
 pub fn start() {
     update(|app| {
         app.save();
-        app.tick();
+        app.refresh_clock();
         app.board.paint(&app.session);
         show("startup", false);
         show("app", true);
@@ -57,6 +57,7 @@ enum Toast {
 
 struct App {
     session: Session,
+    puzzle_generation: u64,
     stats: Stats,
     board: Board,
     timers: Timers,
@@ -66,16 +67,12 @@ struct App {
 impl App {
     fn new() -> Self {
         let day = Clock::now().day;
-        let game = storage::read(storage::STATE)
-            .and_then(|raw| Game::restore(day, &raw))
-            .unwrap_or_else(|| Game::new(day));
-        let stats = storage::read(storage::STATS)
-            .and_then(|raw| Stats::restore(&raw))
-            .unwrap_or_default();
+        let game = storage::game(day).unwrap_or_else(|| Game::new(day));
         Self {
             board: Board::new(game.solution().len()),
             session: Session::new(game, false),
-            stats,
+            puzzle_generation: 0,
+            stats: storage::stats().unwrap_or_default(),
             timers: Timers::default(),
             dialog: Dialog::default(),
         }
@@ -91,29 +88,75 @@ impl App {
 
     fn save(&mut self) {
         storage::write(storage::STATE, &self.session.game().save());
+        if self.session.game().status() != Status::Playing {
+            self.update_stats();
+        }
+    }
+
+    fn update_stats(&mut self) {
+        if let Some(saved) = storage::stats() {
+            self.stats.adopt_newer(saved);
+        }
         if self.stats.record(self.session.game()) {
             storage::write(storage::STATS, &self.stats.save());
         }
     }
 
     fn tick(&mut self) {
+        if self.dialog.is_open() {
+            self.sync_game();
+        } else {
+            self.refresh_clock();
+        }
+    }
+
+    fn refresh_clock(&mut self) {
         let now = Clock::now();
         text(&by_id("date"), &now.label);
         text(&by_id("next"), &now.countdown);
         text(&by_id("countdown"), &now.countdown);
-        if self.session.roll_over(now.day) {
-            self.timers = Timers::default();
-            outcome::clear_confetti();
-            self.dialog.refresh(self.session.game(), &self.stats);
-            Self::clear_toast();
-            self.board = Board::new(self.session.game().solution().len());
-            self.save();
-            self.board.paint(&self.session);
+        if self.session.game().day() != now.day {
+            self.puzzle_generation += 1;
+            if let Some(saved) = storage::game(now.day) {
+                self.session.replace_game(saved);
+            } else {
+                self.session.roll_over(now.day);
+                self.save();
+            }
+            self.show_restored_game();
+        }
+    }
+
+    fn is_current(&mut self, generation: u64) -> bool {
+        self.refresh_clock();
+        generation == self.puzzle_generation
+    }
+
+    fn show_restored_game(&mut self) {
+        self.timers = Timers::default();
+        outcome::clear_confetti();
+        Self::clear_toast();
+        self.update_stats();
+        self.board = Board::new(self.session.game().solution().len());
+        self.board.paint(&self.session);
+        self.dialog.refresh(self.session.game(), &self.stats);
+    }
+
+    // A storage event can arrive after the next key or dictionary response.
+    fn sync_game(&mut self) {
+        self.refresh_clock();
+        let game = self.session.game();
+        if game.status() == Status::Playing
+            && let Some(saved) = storage::game(game.day())
+            && saved.status() != Status::Playing
+        {
+            self.session.replace_game(saved);
+            self.show_restored_game();
         }
     }
 
     fn press(&mut self, key: Key) {
-        self.tick();
+        self.sync_game();
         let change = self.session.press(key);
         if change != Change::Ignored {
             self.timers.reveal = None;
@@ -125,7 +168,7 @@ impl App {
     }
 
     fn loaded(&mut self, words: Option<GuessList>) {
-        self.tick();
+        self.sync_game();
         let change = self.session.loaded(words);
         self.apply(change);
     }
@@ -156,8 +199,7 @@ impl App {
                 self.save();
                 self.dialog.refresh(self.session.game(), &self.stats);
                 if reveal_ms > 0 {
-                    self.timers.reveal =
-                        Some(Timeout::new(reveal_ms, || update(App::finish_reveal)));
+                    self.timers.reveal = Some(self.puzzle_timer(reveal_ms, App::finish_reveal));
                 }
                 if self.session.game().status() == Status::Playing {
                     platform::vibrate(&[15]);

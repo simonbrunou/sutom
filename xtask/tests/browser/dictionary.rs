@@ -3,7 +3,7 @@ use xtask::browser::Page;
 
 const OFFLINE: &str = "Dictionnaire indisponible, rechargez la page";
 
-fn waiting() -> Page {
+pub(super) fn waiting() -> Page {
     let mut page = Page::scenario();
     page.media(false, true);
     page.init(
