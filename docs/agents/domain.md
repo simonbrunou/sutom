@@ -28,7 +28,7 @@ Set `window.now` to change the date and call `page.advance(ms)` to run timers. N
 | [`continuity::`](../../xtask/tests/browser/continuity.rs) | Read each save before writing its key. Keep play available when storage fails. If Share disappears at midnight while focused, move focus to Close. Return to the header statistics button when the original trigger is hidden. |
 | [`tabs::`](../../xtask/tests/browser/tabs.rs) | Keep a saved win or loss when an older tab acts. Refresh open statistics without replaying the result. Preserve the guess list, lifetime totals and a draft already started for the next puzzle. |
 | [`recovery::`](../../xtask/tests/browser/recovery.rs) | Count an earlier saved finish before today's result even if the earlier tab closed. Retry an unsaved board independently of its statistics. |
-| [`clock::`](../../xtask/tests/browser/clock.rs) | Count an undated result once when the answer repeats and the clock moves back. |
+| [`clock::`](../../xtask/tests/browser/clock.rs) | Count an undated result once when an answer repeats. Keep a displaced win or loss across a backward clock change, a reload and play in another tab. |
 | [`results::`](../../xtask/tests/browser/results.rs) | Record a result once. Opening statistics cancels an already scheduled visit. A win still waiting for the dictionary schedules its visit when the result arrives. A late win message must leave a copy confirmation visible. |
 | [`sharing::`](../../xtask/tests/browser/sharing.rs) | Share the French date at the click, the score and tile colors. Cancellation stops sharing. Other failures try the clipboard, then a prompt. A puzzle change stops further copies, prompts and confirmations, even after a return to the same index. A repeated index at the spring clock change keeps the share valid. |
 | [`layout::`](../../xtask/tests/browser/layout.rs) | Expose a labeled grid and controls. A dialog isolates the background. Check four answer lengths at four viewport sizes. |
@@ -54,7 +54,9 @@ If a retry finds a valid board for another puzzle, leave that board intact. Keep
 
 Before replacing a board at startup or rollover, check for a completed game whose statistics may still be missing. Count it before any later pending result, even if the clock has moved back before both games. A saved result takes priority over a pending result for the same day.
 
-An [undated save](../adr/0001-rust-client.md#compatibility) that matches today's answer belongs to today, even if the same word appears in the pending results. When adopting that board, add today's index. If the write fails, keep the date in this tab while the stored board stays unchanged. A different answer can correct a matching pending result but cannot establish a missing date.
+If the clock moves back before a dated finish reaches the totals, keep that finish in the optional `unrecordedResults` array of `sutom-state` when writing a different board. Restore its rows on its day. Count the result when its day arrives, when the clock moves past it or before counting a later pending finish. Once the tab sees saved totals that cover that day, omit the entry on the next board write.
+
+An [undated save](../adr/0001-rust-client.md#compatibility) that matches today's answer belongs to today, even if the same word appears in the pending results. Keep that date in this tab while the stored board stays unchanged. A different answer can correct a matching pending result but cannot establish a missing date.
 
 Retry pending results and refresh open statistics on clock ticks. When statistics become readable again, count only the unsaved results after the saved `lastDayIndex`. A `null` index can accompany existing totals. The next successful statistics write includes the recovered results.
 

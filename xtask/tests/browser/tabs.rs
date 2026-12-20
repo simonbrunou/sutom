@@ -234,10 +234,7 @@ fn a_saved_loss_before_statistics_recover_overrides_the_pending_win() {
                 });
             "#);
         }
-        let mut saved = page.state();
-        if saved_loss {
-            saved["completedDayIndex"] = json!(0);
-        }
+        let saved = page.state();
         page.eval("allowReads()");
         page.advance(1100);
         assert_eq!(page.state(), saved);

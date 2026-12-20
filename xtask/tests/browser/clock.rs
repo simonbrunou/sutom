@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 use xtask::browser::Page;
 
 const DAY_ZERO: &str = "window.now = Date.parse('2024-01-01T11:00:00Z')";
+const DAY_ONE: &str = "window.now = Date.parse('2024-01-02T11:00:00Z')";
+const DAY_TWO: &str = "window.now = Date.parse('2024-01-03T11:00:00Z')";
 const STATS: &str = "JSON.parse(localStorage['sutom-stats'] || 'null')";
 
 fn open(page: &mut Page) {
@@ -58,4 +60,146 @@ fn an_undated_loss_counts_once_when_the_same_word_returns() {
         };
         assert_eq!(json!([stats["played"], stats["won"]]), expected);
     }
+}
+
+fn leave_day_one_unrecorded(page: &mut Page) {
+    page.in_another_tab(|other| {
+        other.init(DAY_ONE);
+        other.init(&deny_reads("sutom-stats"));
+        open(other);
+        win(other, "ictime");
+        assert_eq!(other.state()["completedDayIndex"], 1);
+        assert_eq!(other.eval(STATS), Value::Null);
+    });
+}
+
+fn check_day_two(page: &mut Page, expected: u32) {
+    assert_eq!(page.state()["solution"], "ARGENT");
+    win(page, "rgent");
+    page.click("#open-stats");
+    assert_eq!(
+        page.eval(STATS),
+        json!({"played":expected, "won":expected, "currentStreak":expected,
+               "maxStreak":expected, "lastDayIndex":2, "distribution":[expected,0,0,0,0,0]})
+    );
+    assert_eq!(
+        page.eval("document.getElementById('streak').innerText"),
+        expected.to_string()
+    );
+}
+
+#[test]
+fn a_backward_rollover_keeps_the_later_win_until_its_day_passes() {
+    for read_first in [false, true] {
+        let mut page = Page::scenario();
+        open(&mut page);
+        page.eval(DAY_ONE);
+        page.advance(1100);
+        leave_day_one_unrecorded(&mut page);
+        if read_first {
+            page.click("#open-stats");
+            page.key("Escape");
+            assert_eq!(page.eval(STATS)["played"], 1);
+        }
+        page.eval(DAY_ZERO);
+        page.advance(1100);
+        assert_eq!(page.state()["currentGuess"], "S");
+        if !read_first {
+            assert_eq!(page.eval(STATS), Value::Null);
+        }
+        page.eval(DAY_TWO);
+        page.advance(1100);
+        check_day_two(&mut page, 2);
+    }
+}
+
+#[test]
+fn playing_an_earlier_day_and_reloading_preserves_both_wins() {
+    for reload in [false, true] {
+        let mut page = Page::scenario();
+        leave_day_one_unrecorded(&mut page);
+        open(&mut page);
+        assert_eq!(page.eval(STATS), Value::Null);
+        win(&mut page, "alle");
+        assert_eq!(page.eval(STATS)["lastDayIndex"], 0);
+        assert_eq!(page.eval(STATS)["played"], 1);
+        if reload {
+            page.call(
+                "Emulation.setVirtualTimePolicy",
+                json!({"policy":"advance"}),
+            );
+            page.reload();
+            page.pause_after_dictionary();
+            assert_eq!(page.state()["guesses"], json!(["SALLE"]));
+        }
+        page.eval(DAY_TWO);
+        page.advance(1100);
+        check_day_two(&mut page, 3);
+    }
+}
+
+#[test]
+fn a_second_tab_restores_the_displaced_win_on_its_own_day() {
+    let mut page = Page::scenario();
+    leave_day_one_unrecorded(&mut page);
+    open(&mut page);
+    page.type_letters("a");
+    assert_eq!(page.state()["currentGuess"], "SA");
+    page.in_another_tab(|other| {
+        other.init(DAY_ONE);
+        open(other);
+        assert_eq!(other.state()["guesses"], json!(["VICTIME"]));
+        assert_eq!(other.eval("document.title"), "Gagné ! - SUTOM");
+        assert_eq!(other.eval(STATS)["played"], 1);
+        assert_eq!(other.eval(STATS)["lastDayIndex"], 1);
+    });
+    page.eval(DAY_TWO);
+    page.advance(1100);
+    check_day_two(&mut page, 2);
+}
+
+#[test]
+fn an_open_tab_checks_displaced_results_before_editing_its_draft() {
+    let mut page = Page::scenario();
+    page.init(DAY_ONE);
+    open(&mut page);
+    leave_day_one_unrecorded(&mut page);
+    page.in_another_tab(|earlier| {
+        open(earlier);
+        earlier.type_letters("a");
+    });
+    let earlier = page.state();
+    assert_eq!(earlier["currentGuess"], "SA");
+    page.key("i");
+    assert_eq!(page.state(), earlier);
+    assert_eq!(page.eval("document.title"), "Gagné ! - SUTOM");
+    assert_eq!(page.eval(STATS)["played"], 1);
+}
+
+#[test]
+fn a_displaced_loss_overrides_a_provisional_win_without_replacing_the_other_draft() {
+    let mut page = Page::scenario();
+    page.init(DAY_ONE);
+    page.init(&deny_reads("sutom-state"));
+    open(&mut page);
+    win(&mut page, "ictime");
+    page.in_another_tab(|earlier| {
+        earlier.init(
+            r#"
+            localStorage['sutom-state'] = JSON.stringify({
+                solution:'VICTIME', guesses:Array(6).fill('VILLAGE'), currentGuess:'',
+                gameStatus:'lost', maxAttempts:6, completedDayIndex:1
+            });
+        "#,
+        );
+        open(earlier);
+        earlier.type_letters("a");
+    });
+    let draft = page.state();
+    assert_eq!(draft["currentGuess"], "SA");
+    page.eval("allowReads()");
+    page.advance(1100);
+    assert_eq!(page.eval("document.title"), "Perdu - SUTOM");
+    assert_eq!(page.eval(STATS)["won"], 0);
+    assert_eq!(page.state(), draft);
 }

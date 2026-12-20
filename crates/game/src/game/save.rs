@@ -1,6 +1,7 @@
 use super::{ATTEMPTS, Game, Status, answer};
 use crate::puzzle::{answer_position, is_word};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 // Keep the localStorage format readable by the previous release during a rollback.
 #[derive(Serialize, Deserialize)]
@@ -15,6 +16,28 @@ struct Save {
     completed_day_index: Option<i32>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Board {
+    #[serde(flatten)]
+    active: Save,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unrecorded_results: Vec<Save>,
+}
+
+impl From<&Game> for Save {
+    fn from(game: &Game) -> Self {
+        Self {
+            solution: game.solution().to_owned(),
+            guesses: game.guesses.clone(),
+            current_guess: game.draft.clone(),
+            game_status: game.status(),
+            max_attempts: ATTEMPTS,
+            completed_day_index: (game.status() != Status::Playing).then_some(game.day()),
+        }
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub enum FinishRecovery {
     Save,
@@ -25,15 +48,32 @@ pub enum FinishRecovery {
 
 impl Game {
     pub fn save(&self) -> String {
-        serde_json::to_string(&Save {
-            solution: self.solution().to_owned(),
-            guesses: self.guesses.clone(),
-            current_guess: self.draft.clone(),
-            game_status: self.status(),
-            max_attempts: ATTEMPTS,
-            completed_day_index: (self.status() != Status::Playing).then_some(self.day()),
-        })
-        .expect("a game save contains only strings and numbers")
+        self.save_with_results(std::iter::empty())
+    }
+
+    pub(crate) fn save_with_results<'a>(&self, results: impl Iterator<Item = &'a Game>) -> String {
+        let board = Board {
+            active: self.into(),
+            unrecorded_results: results.map(Save::from).collect(),
+        };
+        serde_json::to_string(&board).expect("a game save contains only strings and numbers")
+    }
+
+    // Validate each displaced result independently. A damaged entry must
+    // not invalidate today's draft or the other dated games.
+    pub(crate) fn displaced_results(raw: &str) -> impl Iterator<Item = Self> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Results {
+            unrecorded_results: Vec<Value>,
+        }
+        serde_json::from_str::<Results>(raw)
+            .into_iter()
+            .flat_map(|saved| saved.unrecorded_results)
+            .filter_map(|value| {
+                let result: Save = serde_json::from_value(value).ok()?;
+                Self::from_save(result.completed_day_index?, result)
+            })
     }
 
     /// Restore before the guess list arrives. Historical guesses must have a valid
@@ -44,7 +84,11 @@ impl Game {
 
     /// An undated board must agree with today's restore. Only look for
     /// another matching day if today's puzzle has a different answer.
-    pub(crate) fn recovered_completion(raw: &str, today: i32, pending: &[Self]) -> Option<Self> {
+    pub(crate) fn recovered_completion<'a>(
+        raw: &str,
+        today: i32,
+        pending: impl DoubleEndedIterator<Item = &'a Self>,
+    ) -> Option<(Self, bool)> {
         let saved: Save = serde_json::from_str(raw).ok()?;
         if saved.game_status == Status::Playing {
             return None;
@@ -53,12 +97,12 @@ impl Game {
             Some(day) => day,
             None if saved.solution == answer(today) => today,
             None => pending
-                .iter()
                 .rev()
                 .find(|game| game.solution() == saved.solution)
                 .map(Self::day)?,
         };
-        Self::from_save(day, saved)
+        let undated = saved.completed_day_index.is_none();
+        Some((Self::from_save(day, saved)?, undated))
     }
 
     /// Preserve a valid board for another puzzle during automatic retries.

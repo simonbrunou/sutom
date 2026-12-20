@@ -15,9 +15,7 @@ use dialog::{Dialog, Panel};
 use dom::{by_id, show, text};
 use gloo_timers::callback::Timeout;
 use std::cell::RefCell;
-use sutom_game::{
-    Change, FinishRecovery, Game, GuessList, Key, Reject, Session, StatsHistory, Status,
-};
+use sutom_game::{Change, FinishRecovery, GuessList, Key, Reject, Session, StatsHistory, Status};
 use wasm_bindgen::prelude::*;
 
 thread_local! {
@@ -74,7 +72,7 @@ struct App {
     // The clock can leave an index and return to it during a native share.
     puzzle_generation: u64,
     stats: StatsHistory,
-    boards: storage::Boards,
+    boards: storage::BoardStore,
     // Recheck the board before committing an unverified local result.
     provisional: bool,
     board: Board,
@@ -85,13 +83,13 @@ struct App {
 impl App {
     fn new() -> Self {
         let day = Clock::now().day;
-        let mut boards = storage::Boards::default();
-        let state = boards.read();
+        let mut boards = storage::BoardStore::default();
         let mut stats = StatsHistory::default();
-        if let Ok(Some(raw)) = &state {
-            stats.recover_game(raw, day);
+        if let Ok(Some(saved)) = storage::stats() {
+            stats.reconcile(saved);
         }
-        let game = boards.load_or_start(day, state);
+        let state = boards.read(day, &mut stats);
+        let game = storage::load_or_start(day, state, &stats);
         Self {
             board: Board::new(game.solution().len()),
             session: Session::new(game, false),
@@ -191,15 +189,15 @@ impl App {
         if !rollover && !refresh {
             return false;
         }
-        let state = self.boards.read();
-        let readable = state.is_ok();
         let previous = self.stats.totals().clone();
-        if let Ok(Some(raw)) = &state {
-            self.stats.recover_game(raw, day);
+        if rollover || self.provisional {
+            self.refresh_stats();
         }
+        let state = self.boards.read(day, &mut self.stats);
+        let readable = state.is_ok();
         if rollover {
             self.session
-                .replace_game(self.boards.load_or_start(day, state));
+                .replace_game(storage::load_or_start(day, state, &self.stats));
             self.apply_game_change(readable);
             return readable;
         }
@@ -225,30 +223,30 @@ impl App {
     fn sync_board(&mut self, raw: Option<&str>) -> BoardSync {
         let current = self.session.game();
         if !self.provisional {
-            let adopted = raw
-                .and_then(|s| Game::restore(current.day(), s))
+            let adopted = self
+                .stats
+                .restore_game(current.day(), raw)
                 .is_some_and(|game| self.session.adopt_completed(game));
             return if adopted {
-                self.boards.normalize(self.session.game(), raw);
                 BoardSync::Replaced
             } else {
                 BoardSync::Unchanged
             };
         }
-        match current.finish_recovery(raw) {
+        match self.stats.finish_recovery(current, raw) {
             FinishRecovery::Adopt(result) => {
-                self.boards.normalize(&result, raw);
                 self.session.replace_game(result);
                 return BoardSync::Replaced;
             }
             // A different puzzle owns the board slot. Keep retrying this
             // board even after we have saved the totals.
             FinishRecovery::OtherPuzzle => return BoardSync::Unchanged,
-            FinishRecovery::Save if !storage::write(storage::STATE, &current.save()) => {
+            FinishRecovery::Save
+                if !storage::write(storage::STATE, &self.stats.save_game(current)) =>
+            {
                 return BoardSync::Unavailable;
             }
-            FinishRecovery::Confirmed => self.boards.normalize(current, raw),
-            FinishRecovery::Save => {}
+            FinishRecovery::Confirmed | FinishRecovery::Save => {}
         }
         self.provisional = false;
         BoardSync::Unchanged
@@ -278,7 +276,7 @@ impl App {
                 change,
                 Change::Draft { changed: true } | Change::Submitted { .. }
             )
-            && storage::write(storage::STATE, &self.session.game().save());
+            && storage::write(storage::STATE, &self.stats.save_game(self.session.game()));
         match change {
             Change::Ignored | Change::Rejected(Reject::Finished) => return,
             Change::Draft { .. } | Change::Waiting => {}

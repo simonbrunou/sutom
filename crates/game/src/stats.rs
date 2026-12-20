@@ -1,5 +1,6 @@
-use crate::{ATTEMPTS, Game, Status};
+use crate::{ATTEMPTS, FinishRecovery, Game, Status};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 // Keep exact half points until the final division, even at u32::MAX games.
 fn percent(part: u32, total: u32) -> u32 {
@@ -94,12 +95,13 @@ impl Stats {
     }
 }
 
-/// Only the totals are serialized. While a save is unavailable, keep each
-/// result so it can be counted against the history recovered from storage.
+/// Pending games contribute to the displayed totals. Saved boards can also
+/// include later, uncounted games when the clock has moved back.
 #[derive(Default)]
 pub struct StatsHistory {
     saved: Stats,
-    pending: Vec<Game>,
+    pending: BTreeMap<i32, Game>,
+    unrecorded: BTreeMap<i32, Game>,
     totals: Stats,
 }
 
@@ -112,20 +114,57 @@ impl StatsHistory {
         !self.pending.is_empty()
     }
 
-    /// A board can reach storage before its statistics. Recover earlier
-    /// results in day order before recording today or replacing the board.
-    pub fn recover_game(&mut self, raw: &str, today: i32) {
-        let Some(game) = Game::recovered_completion(raw, today, &self.pending) else {
-            return;
-        };
-        if !self.saved.can_record(&game) {
-            return;
+    /// Keep displaced finishes with the active board until their statistics
+    /// reach storage. Provisional results in this tab stay in memory.
+    pub fn save_game(&self, active: &Game) -> String {
+        active.save_with_results(self.unrecorded.values().filter(|g| g.day() != active.day()))
+    }
+
+    pub fn restore_game(&self, day: i32, raw: Option<&str>) -> Option<Game> {
+        self.unrecorded
+            .get(&day)
+            .cloned()
+            .or_else(|| Game::restore(day, raw?))
+    }
+
+    pub fn finish_recovery(&self, game: &Game, raw: Option<&str>) -> FinishRecovery {
+        match self.unrecorded.get(&game.day()) {
+            Some(saved) if saved == game => FinishRecovery::Confirmed,
+            Some(saved) => FinishRecovery::Adopt(saved.clone()),
+            None => game.finish_recovery(raw),
         }
-        match self.pending.binary_search_by_key(&game.day(), Game::day) {
-            Ok(i) => self.pending[i] = game,
-            // The clock can move back before both the board and a later pending finish.
-            Err(i) if game.day() < today || i < self.pending.len() => self.pending.insert(i, game),
-            Err(_) => return,
+    }
+
+    /// Return the dated form of a recognized legacy result so repeated
+    /// reads in this tab agree without having to rewrite another tab's save.
+    pub fn recover_game(&mut self, raw: &str, today: i32) -> Option<String> {
+        for game in Game::displaced_results(raw) {
+            if self.saved.can_record(&game) {
+                self.unrecorded.entry(game.day()).or_insert(game);
+            }
+        }
+        let mut dated = None;
+        if let Some((game, undated)) = Game::recovered_completion(raw, today, self.pending.values())
+        {
+            if undated {
+                dated = Some(self.save_game(&game));
+            }
+            if self.saved.can_record(&game) {
+                self.unrecorded.insert(game.day(), game);
+            }
+        }
+        // Today's board is recorded by the caller after restore. A later
+        // pending finish can make an earlier board due before the clock does.
+        self.include_through(today.checked_sub(1));
+        dated
+    }
+
+    fn include_through(&mut self, day: Option<i32>) {
+        let last_pending = self.pending.last_key_value().map(|(&key, _)| key);
+        if let Some(through) = day.max(last_pending) {
+            for (&day, board) in self.unrecorded.range(..=through) {
+                self.pending.insert(day, board.clone());
+            }
         }
         self.replay();
     }
@@ -142,25 +181,24 @@ impl StatsHistory {
 
     fn replay(&mut self) {
         self.totals.clone_from(&self.saved);
-        self.pending.retain(|game| self.totals.record(game));
+        self.unrecorded
+            .retain(|_, game| self.saved.can_record(game));
+        self.pending.retain(|_, game| self.totals.record(game));
     }
 
-    /// A restored game can precede pending results. Use the last saved
-    /// day for deduplication and rebuild the streak in puzzle order.
+    /// Return whether this finish is new. Even a draft can make a displaced
+    /// result due, so check `has_pending` after changing the puzzle.
     pub fn record(&mut self, game: &Game) -> bool {
-        if !self.saved.can_record(game) {
-            return false;
+        let new = self.saved.can_record(game) && !self.pending.contains_key(&game.day());
+        if new {
+            self.pending.insert(game.day(), game.clone());
         }
-        let Err(i) = self.pending.binary_search_by_key(&game.day(), Game::day) else {
-            return false;
-        };
-        self.pending.insert(i, game.clone());
-        self.replay();
-        true
+        self.include_through(Some(game.day()));
+        new
     }
 
     pub fn mark_saved(&mut self) {
         self.saved.clone_from(&self.totals);
-        self.pending.clear();
+        self.replay();
     }
 }

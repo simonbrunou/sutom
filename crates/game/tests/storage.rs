@@ -238,6 +238,88 @@ fn a_clock_before_both_games_still_counts_the_earlier_board() {
 }
 
 #[test]
+fn reaching_a_later_day_counts_displaced_boards_in_order_even_without_a_new_save() {
+    let mut history = StatsHistory::default();
+    for day in [3, 1, 2, 1] {
+        history.recover_game(&finished(day, day != 2).save(), 0);
+    }
+    assert!(!history.has_pending());
+    assert!(history.record(&finished(0, true)));
+    history.mark_saved();
+    assert_eq!(history.totals().played(), 1);
+    history.record(&Game::new(1));
+    assert_eq!(history.totals().current_streak(), 2);
+    history.mark_saved();
+    assert!(history.record(&finished(4, true)));
+    assert_eq!(history.totals().played(), 5);
+    assert_eq!(history.totals().win_percent(), 80);
+    assert_eq!(history.totals().current_streak(), 2);
+    assert_eq!(history.totals().max_streak(), 2);
+    history.mark_saved();
+    history.record(&Game::new(5));
+    assert!(!history.has_pending());
+}
+
+#[test]
+fn a_reload_keeps_only_the_displaced_boards_still_missing_from_persisted_totals() {
+    let mut history = StatsHistory::default();
+    let first = finished(1, false);
+    let second = finished(2, true);
+    history.recover_game(&second.save(), 0);
+    history.recover_game(&first.save(), 0);
+    let draft = Game::new(0);
+    let snapshot = history.save_game(&draft);
+    assert_eq!(Game::restore(0, &snapshot), Some(draft.clone()));
+
+    let mut restored = StatsHistory::default();
+    restored.recover_game(&snapshot, 1);
+    assert_eq!(
+        restored.restore_game(1, Some(&snapshot)),
+        Some(first.clone())
+    );
+    assert!(restored.record(&first));
+    let replayed = restored.save_game(&draft);
+    assert_eq!(replayed, snapshot);
+    restored.mark_saved();
+    assert_eq!(restored.save_game(&second), second.save());
+    let remaining = restored.save_game(&draft);
+    let raw: Value = serde_json::from_str(&remaining).unwrap();
+    assert_eq!(
+        raw["unrecordedResults"],
+        json!([serde_json::from_str::<Value>(&second.save()).unwrap()])
+    );
+    restored.recover_game(&remaining, 3);
+    assert_eq!(restored.totals().played(), 2);
+    assert_eq!(restored.totals().win_percent(), 50);
+    restored.mark_saved();
+    assert_eq!(restored.save_game(&draft), draft.save());
+}
+
+#[test]
+fn only_dated_valid_displaced_finishes_contribute_to_recovered_totals() {
+    let mut draft = saved();
+    let as_json = |game: Game| serde_json::from_str::<Value>(&game.save()).unwrap();
+    let mut undated = as_json(finished(2, true));
+    undated.as_object_mut().unwrap().remove("completedDayIndex");
+    let mut wrong_day = as_json(finished(3, true));
+    wrong_day["completedDayIndex"] = json!(4);
+    let win = as_json(finished(1, true));
+    draft["unrecordedResults"] = json!([null, "bad", win, undated, wrong_day, saved(), win]);
+    let raw = draft.to_string();
+    assert_eq!(Game::restore(0, &raw).unwrap().draft(), "S.");
+    let mut history = StatsHistory::default();
+    history.recover_game(&raw, 5);
+    assert_eq!(history.totals().played(), 1);
+    assert_eq!(history.totals().win_percent(), 100);
+    let mut saved_loss = Stats::default();
+    saved_loss.record(&finished(1, false));
+    history.reconcile(saved_loss.clone());
+    history.recover_game(&raw, 6);
+    assert_eq!(history.totals(), &saved_loss);
+    assert!(!history.has_pending());
+}
+
+#[test]
 fn a_recovered_result_goes_between_pending_days_and_only_counts_once() {
     for won in [false, true] {
         let mut history = StatsHistory::default();
