@@ -134,6 +134,21 @@ fn recovery_replays_unwritten_days_once_and_respects_a_stored_loss() {
 }
 
 #[test]
+fn a_saved_loss_takes_priority_even_when_the_tab_has_more_unwritten_wins() {
+    let mut history = StatsHistory::default();
+    assert!(history.record(&finished(0, true)));
+    assert!(history.record(&finished(1, true)));
+    let mut saved = Stats::default();
+    assert!(saved.record(&finished(1, false)));
+    history.reconcile(saved);
+    assert!(history.record(&finished(2, true)));
+    assert_eq!(history.totals().played(), 2);
+    assert_eq!(history.totals().win_percent(), 50);
+    assert_eq!(history.totals().current_streak(), 1);
+    assert_eq!(history.totals().max_streak(), 1);
+}
+
+#[test]
 fn win_rates_round_exact_halves_up_even_for_large_saves() {
     for (won, played, expected) in [
         (29, 200, 15),

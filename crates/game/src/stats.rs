@@ -61,6 +61,10 @@ impl Stats {
         self.played
     }
 
+    fn progress(&self) -> (Option<i32>, u32) {
+        (self.last_day_index, self.played)
+    }
+
     pub fn win_percent(&self) -> u32 {
         percent(self.won, self.played)
     }
@@ -91,6 +95,7 @@ impl Stats {
 #[derive(Default)]
 pub struct StatsHistory {
     totals: Stats,
+    saved_progress: (Option<i32>, u32),
     pending: Vec<Game>,
 }
 
@@ -100,12 +105,14 @@ impl StatsHistory {
     }
 
     pub fn reconcile(&mut self, mut saved: Stats) {
-        // Replay only the days missing from the end of the saved history.
-        self.pending.retain(|game| saved.record(game));
-        if (saved.last_day_index, saved.played) >= (self.totals.last_day_index, self.totals.played)
-        {
-            self.totals = saved;
+        // Compare persisted histories before replay. Unwritten wins can
+        // outnumber the saved games and conceal a loss on the same day.
+        if saved.progress() < self.saved_progress {
+            return;
         }
+        self.saved_progress = saved.progress();
+        self.pending.retain(|game| saved.record(game));
+        self.totals = saved;
     }
 
     pub fn record(&mut self, game: &Game) -> bool {
@@ -117,6 +124,7 @@ impl StatsHistory {
     }
 
     pub fn mark_saved(&mut self) {
+        self.saved_progress = self.totals.progress();
         self.pending.clear();
     }
 }
