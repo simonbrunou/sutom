@@ -1,0 +1,205 @@
+use serde_json::{Value, json};
+use xtask::browser::Page;
+
+#[test]
+fn ignored_edits_preserve_a_win_saved_by_another_tab() {
+    let won = json!({"solution":"SALLE","guesses":["SALLE"],"currentGuess":"","gameStatus":"won","maxAttempts":6});
+    for (draft, key) in [("", "Backspace"), ("alep", "x")] {
+        let mut page = Page::scenario();
+        page.open();
+        page.type_letters(draft);
+        // Another tab has finished while this one still shows the old draft.
+        page.eval(&format!(
+            "localStorage['sutom-state']=JSON.stringify({won})"
+        ));
+        page.key(key);
+        assert_eq!(page.state(), won, "{key}");
+        page.reload();
+        assert_eq!(page.eval("document.title"), "Gagné ! - SUTOM");
+    }
+}
+
+#[test]
+fn a_partial_draft_survives_reload_and_the_result_counts_once() {
+    let mut page = Page::scenario();
+    page.media(false, true);
+    page.open();
+    page.type_letters("alep");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Essai 2')");
+    page.type_letters("a.");
+    page.reload();
+    assert_eq!(page.state()["guesses"], json!(["SALEP"]));
+    assert_eq!(page.state()["currentGuess"], "SA.");
+    page.key("Backspace");
+    page.type_letters("lle");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Gagné')");
+    page.reload();
+    assert_eq!(page.state()["guesses"], json!(["SALEP", "SALLE"]));
+    assert_eq!(page.state()["gameStatus"], "won");
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats'])"),
+        json!({"played":1,"won":1,"currentStreak":1,"maxStreak":1,"lastDayIndex":0,"distribution":[0,1,0,0,0,0]})
+    );
+}
+
+#[test]
+fn the_previous_saves_are_read_before_any_write_and_a_restored_win_can_be_shared() {
+    let mut page = Page::scenario();
+    page.media(false, true);
+    page.init(r#"
+        navigator.share = ({text}) => window.shared=text;
+        if(!localStorage['sutom-state']) {
+            localStorage['sutom-state'] = JSON.stringify({solution:'SALLE',guesses:['salep'],currentGuess:'salle',gameStatus:'playing',maxAttempts:6});
+            localStorage['sutom-stats'] = JSON.stringify({played:4,won:3,currentStreak:2,maxStreak:2,distribution:[1,1,1,0,0,0],lastDayIndex:-1});
+            localStorage['sutom-theme']='dark';
+        }
+    "#);
+    page.open();
+    assert_eq!(page.state()["guesses"], json!(["SALEP"]));
+    assert_eq!(page.state()["currentGuess"], "SALLE");
+    assert_eq!(page.eval("document.documentElement.dataset.theme"), "dark");
+    assert_eq!(page.eval("document.title"), "Essai 2 / 6 - SUTOM");
+    page.key("Enter");
+    page.wait("document.title.startsWith('Gagné')");
+    page.reload();
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats'])"),
+        json!({"played":5,"won":4,"currentStreak":3,"maxStreak":3,"distribution":[1,2,1,0,0,0],"lastDayIndex":0})
+    );
+    page.click(".share-link");
+    assert_eq!(
+        page.eval("window.shared"),
+        "SUTOM - 1 janvier 2024\n2/6\n\n🟦🟦🟦🟡⬛\n🟦🟦🟦🟦🟦"
+    );
+    page.click(".end [data-action=stats]");
+    assert_eq!(
+        page.eval("Array.from(document.querySelectorAll('.dist-bar'),b=>b.style.width)"),
+        json!(["50%", "100%", "50%", "0%", "0%", "0%"])
+    );
+}
+
+#[test]
+fn corrupt_game_and_stats_are_independent() {
+    let mut page = Page::scenario();
+    page.open();
+    page.eval(r#"localStorage['sutom-state']='{'; localStorage['sutom-stats']=JSON.stringify({played:7,won:0,currentStreak:0,maxStreak:0,distribution:[0,0,0,0,0,0],lastDayIndex:-1})"#);
+    page.reload();
+    assert_eq!(page.state()["currentGuess"], "S");
+    page.click("header [data-action=stats]");
+    assert_eq!(
+        page.eval("document.querySelector('#played').innerText"),
+        "7"
+    );
+    page.key("Escape");
+    page.type_letters("a.");
+    page.eval("localStorage['sutom-stats']='broken'");
+    page.reload();
+    assert_eq!(page.state()["currentGuess"], "SA.");
+    page.click("header [data-action=stats]");
+    assert_eq!(
+        page.eval("document.querySelector('#played').innerText"),
+        "0"
+    );
+    assert_eq!(page.eval("document.querySelector('#share').hidden"), true);
+}
+
+#[test]
+fn denied_storage_or_a_full_quota_does_not_block_the_game_or_theme_switch() {
+    for denial in [
+        "Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Denied','SecurityError')}})",
+        "Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')}",
+    ] {
+        let mut page = Page::scenario();
+        page.init(denial);
+        page.init("Object.defineProperty(navigator,'vibrate',{value:undefined})");
+        page.media(false, true);
+        page.open();
+        page.click("#theme");
+        assert_eq!(page.eval("document.documentElement.dataset.theme"), "dark");
+        page.type_letters("alle");
+        page.key("Enter");
+        page.wait("document.title.startsWith('Gagné')");
+        page.click(".end [data-action=stats]");
+        assert_eq!(
+            page.eval("document.querySelector('#played').innerText"),
+            "1"
+        );
+    }
+}
+
+#[test]
+fn paris_clock_changes_keep_the_existing_repeated_and_skipped_puzzle() {
+    let mut page = Page::scenario();
+    page.init("window.now = Date.parse('2026-03-28T23:00:00Z')");
+    page.open();
+    assert_eq!(page.state()["solution"], "MANCHE");
+    page.type_letters("a.");
+    page.click("header [data-action=stats]");
+    page.pause();
+    assert_eq!(
+        page.eval("document.querySelector('#countdown').innerText"),
+        "23:00:00"
+    );
+    for (time, word, draft, countdown) in [
+        ("2026-03-29T22:00:00Z", "MANCHE", "MA.", "24:00:00"),
+        ("2026-10-24T22:00:00Z", "RADAR", "R", "25:00:00"),
+        ("2026-10-25T23:00:00Z", "TRISTE", "T", "24:00:00"),
+    ] {
+        page.eval(&format!("window.now = Date.parse('{time}')"));
+        page.advance(1100);
+        assert_eq!(page.state()["solution"], word);
+        assert_eq!(page.state()["currentGuess"], draft);
+        assert_eq!(
+            page.eval("document.querySelector('#countdown').innerText"),
+            countdown
+        );
+    }
+    assert_eq!(
+        page.eval("localStorage.getItem('sutom-stats')"),
+        Value::Null
+    );
+}
+
+#[test]
+fn changing_words_cancels_the_previous_result_and_keeps_lifetime_stats() {
+    let mut page = Page::scenario();
+    page.open();
+    page.pause();
+    page.type_letters("alle");
+    page.key("Enter");
+    page.wait("JSON.parse(localStorage['sutom-state']).gameStatus==='won'");
+    page.eval("window.now = Date.parse('2024-01-01T23:00:00Z')");
+    page.advance(4000);
+    assert_eq!(page.state()["solution"], "VICTIME");
+    assert_eq!(page.eval("document.querySelector('#modal').hidden"), true);
+    assert_eq!(
+        page.eval("document.querySelector('#toast').textContent"),
+        ""
+    );
+    assert_eq!(
+        page.eval("document.querySelector('#confetti').hidden"),
+        true
+    );
+    assert_eq!(
+        page.eval("JSON.parse(localStorage['sutom-stats']).played"),
+        1
+    );
+}
+
+#[test]
+fn the_same_instant_uses_each_players_local_midnight() {
+    // The original date and shuffle code at 66113bd selected these three words.
+    for (zone, word) in [
+        ("Europe/Paris", "MANCHE"),
+        ("America/Los_Angeles", "CRAINDRE"),
+        ("Asia/Tokyo", "ARNAQUE"),
+    ] {
+        let mut page = Page::scenario();
+        page.call("Emulation.setTimezoneOverride", json!({"timezoneId":zone}));
+        page.init("window.now = Date.parse('2026-03-30T00:00:00Z')");
+        page.open();
+        assert_eq!(page.state()["solution"], word, "{zone}");
+    }
+}

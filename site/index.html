@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+@HEAD@
+		<title>SUTOM</title>
+		<meta name="theme-color" content="#f6f8ff" />
+		<link rel="modulepreload" href="@ASSETS@/sutom.js" />
+		<link rel="preload" href="@ASSETS@/sutom_bg.wasm" as="fetch" crossorigin />
+	</head>
+	<body data-dictionary="@ASSETS@/valid-guesses.txt" data-dictionary-bytes="@BYTES@">
+		<p id="startup" role="status">Chargement du jeu…</p>
+		<a href="#game" class="sr-only" id="skip">Aller au jeu</a>
+		<div class="game-container" id="app" hidden>
+			<header>
+				<h1 aria-label="SUTOM">
+					<svg viewBox="0 0 196 40" fill="currentColor" aria-hidden="true">
+						<g transform="translate(8 2) skewX(-11)">
+							<path
+								d="M1 24H12C12.3 27 14 28 17.4 28C20.3 28 22 27.1 22 25.5C22 20.8 1.8 24 1.8 11.6C1.8 4 8.3 0 17 0C27.1 0 32.5 4.1 32.6 11.1H22C21.5 8.7 20 8 17.1 8C14.3 8 13 9 13 10.3C13 15.1 33.2 11.5 33.2 24.7C33.2 32.5 26.4 36.3 17.3 36.3C7.2 36.3 1 32.1 1 24Z"
+							/>
+							<path
+								d="M35 1H46V20.6C46 24.5 47.7 27 52.1 27S58.2 24.5 58.2 20.6V1H69V21C69 31 62.5 36.3 52 36.3S35 31 35 21Z"
+							/>
+							<path d="M71 1H103V10.5H92.5V35.5H81.5V10.5H71Z" />
+							<circle cx="120.5" cy="18.2" r="18.2" fill="var(--misplaced)" />
+							<circle cx="120.5" cy="18.2" r="7.5" fill="var(--canvas)" />
+							<path
+								d="M141 35.5V1H155L162 20.2L169 1H183V35.5H172.6V16.8L165.3 35.5H158.7L151.4 16.8V35.5Z"
+							/>
+						</g>
+					</svg>
+				</h1>
+
+				<div>
+					<button class="theme-toggle" id="theme" data-action="theme" aria-label="Thème">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<g id="sun" hidden>
+								<circle cx="12" cy="12" r="4.3" />
+								<path
+									d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"
+								/>
+							</g>
+							<g id="moon">
+								<path
+									stroke-linejoin="round"
+									d="M20.9 13.8A9.1 9.1 0 0 1 10.2 3.1a9 9 0 1 0 10.7 10.7Z"
+								/>
+							</g>
+						</svg>
+					</button>
+
+					<button aria-label="Statistiques" data-action="stats">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path stroke-width="2.8" d="M5 19v-7M12 19V4M19 19V9" />
+						</svg>
+					</button>
+
+					<button aria-label="Règles du jeu" data-action="rules">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<circle cx="12" cy="12" r="9.25" /><path
+								d="M9.3 9a2.78 2.78 0 1 1 4.25 2.36Q12 12.2 12 13.5M12 16.8h.01"
+							/>
+						</svg>
+					</button>
+				</div>
+			</header>
+			<main>
+				<div class="board-container">
+					<div class="meta">
+						<span>
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<rect x="3" y="5" width="18" height="16" rx="4" />
+								<path d="M7.5 3v4M16.5 3v4M3 10h18" />
+							</svg>
+							<time id="date"></time>
+						</span>
+						<span aria-live="polite">
+							<span id="attempt"></span>
+							<span class="progress" id="progress" aria-hidden="true"></span>
+						</span>
+					</div>
+					<div class="board" id="game" role="grid" aria-label="Grille de jeu" tabindex="-1"></div>
+				</div>
+				<div class="keyboard" id="keyboard" role="group" aria-label="Clavier"></div>
+				<div class="end" id="end" hidden>
+					<strong id="result"></strong>
+					<span>Prochain mot dans <span id="next"></span></span>
+					<button class="share-btn" data-action="stats">Voir mes statistiques</button>
+					<button class="share-link" data-action="share">Partager mon résultat</button>
+				</div>
+			</main>
+		</div>
+
+		<div class="confetti" id="confetti" aria-hidden="true" hidden></div>
+		<div class="toast toast-hidden" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+		<div class="backdrop" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" hidden>
+			<div class="modal-panel" id="panel">
+				<div class="modal-header">
+					<h2 class="modal-title" id="modal-title"></h2>
+					<button class="modal-close" id="close" data-action="close" aria-label="Fermer">
+						<svg
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2.2"
+							stroke-linecap="round"
+							aria-hidden="true"
+						>
+							<line x1="18" y1="6" x2="6" y2="18" />
+							<line x1="6" y1="6" x2="18" y2="18" />
+						</svg>
+					</button>
+				</div>
+				<div class="modal-body">
+					<div id="rules" class="rules">
+						<p>Trouvez le mot du jour en <strong>6 essais</strong>.</p>
+						<p>
+							La <strong>première lettre</strong> vous est offerte. Chaque essai doit être un mot valide.
+						</p>
+
+						<div class="rules-section" role="list" aria-label="Indices">
+							<div class="rule-example" role="listitem">
+								<div class="example-tile correct" aria-hidden="true">O</div>
+								<span>Lettre bien placée</span>
+							</div>
+							<div class="rule-example" role="listitem">
+								<div class="example-tile misplaced" aria-hidden="true">A</div>
+								<span>Lettre présente mais mal placée</span>
+							</div>
+							<div class="rule-example" role="listitem">
+								<div class="example-tile absent" aria-hidden="true">X</div>
+								<span>Lettre absente du mot</span>
+							</div>
+						</div>
+
+						<p>
+							Les lettres bien placées servent d’indices à l’essai suivant. Retapez-les, sauf la première.
+						</p>
+						<p>Le point sert de repère temporaire. Effacez-le avant de valider.</p>
+						<p class="rules-note">Un nouveau mot vous attend chaque jour à minuit.</p>
+					</div>
+					<div class="stats" id="stats">
+						<div class="stats-headline" id="headline">
+							<div>
+								<div class="stats-title" id="stats-title"></div>
+								<div id="summary"></div>
+							</div>
+						</div>
+						<div class="stats-grid">
+							<div class="stat">
+								<span class="stat-value" id="tries"></span>
+								<span class="stat-label">Essais</span>
+							</div>
+							<div class="stat">
+								<span class="stat-value" id="letters"></span>
+								<span class="stat-label">Lettres</span>
+							</div>
+							<div class="stat">
+								<span class="stat-value stat-result"><span id="pill"></span></span>
+								<span class="stat-label">Résultat</span>
+							</div>
+						</div>
+						<div class="emoji-grid" id="emoji" role="img" aria-label="Résumé de la partie"></div>
+						<div class="lifetime">
+							<div class="lifetime-stats">
+								<div class="lifetime-stat">
+									<span class="lifetime-stat-value" id="played"></span>
+									<span class="lifetime-stat-label">Parties</span>
+								</div>
+								<div class="lifetime-stat">
+									<span class="lifetime-stat-value" id="rate"></span>
+									<span class="lifetime-stat-label">% vict.</span>
+								</div>
+								<div class="lifetime-stat">
+									<span class="lifetime-stat-value" id="streak"></span>
+									<span class="lifetime-stat-label">Série</span>
+								</div>
+								<div class="lifetime-stat">
+									<span class="lifetime-stat-value" id="best"></span>
+									<span class="lifetime-stat-label">Record</span>
+								</div>
+							</div>
+							<div class="dist" id="distribution">
+								<div class="dist-title">Répartition des essais</div>
+								<div id="bars"></div>
+							</div>
+						</div>
+						<div class="countdown">
+							<span class="countdown-label">Prochain mot dans</span>
+							<span class="countdown-value" id="countdown"></span>
+						</div>
+						<button class="share-btn" id="share" data-action="share">
+							<svg
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="18" cy="5" r="3" />
+								<circle cx="6" cy="12" r="3" />
+								<circle cx="18" cy="19" r="3" />
+								<line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+								<line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+							</svg>
+							Partager
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<script type="module">
+			import("@ASSETS@/sutom.js").then(({ default: init }) => init()).catch(error => {
+				console.error(error);
+				document.getElementById("startup").textContent = "Chargement impossible, rechargez la page.";
+			});
+		</script>
+	</body>
+</html>

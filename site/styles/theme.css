@@ -1,0 +1,225 @@
+/* dm-sans-latin-ext-wght-normal */
+@font-face {
+  font-family: 'DM Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url(./dm-sans-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* dm-sans-latin-wght-normal */
+@font-face {
+  font-family: 'DM Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url(./dm-sans-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+:root {
+	--ink: #121e46;
+	--paper: #fff;
+	--line: #e1e5ee;
+	--accent: #204cff;
+	--highlight: #204cff;
+	--misplaced: #ffbf16;
+	--absent: #dce4f6;
+	--muted: #344469;
+	--key: #fff;
+	--key-edge: #c5cee3;
+	--key-border: #e6eaf5;
+	--outline: #b8c5df;
+	--hint: #627290;
+	--blank: #eaf0fc;
+	--dot: #c9d4eb;
+	--tool: #e6ecff;
+	--tool-text: #203a9d;
+	--error: #b53042;
+	--theme-icon: var(--tool-text);
+	--progress: #cdd3e0;
+	--on-accent: white;
+	--on-misplaced: #24202a;
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+	font:
+		500 100%/1.35 'DM Sans Variable',
+		sans-serif;
+	letter-spacing: -0.02em;
+	color: var(--ink);
+	background: var(--canvas);
+	-webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme='dark'],
+:root.system-dark:not([data-theme]) {
+	--ink: #f1f5ff;
+	--paper: #1b253b;
+	--line: #36435f;
+	--accent: #395ff3;
+	--highlight: #83a0ff;
+	--misplaced: #ffca43;
+	--absent: #263147;
+	--muted: #b6c2da;
+	--key: #3a4965;
+	--key-edge: #070b15;
+	--key-border: #ffffff0d;
+	--outline: #566988;
+	--hint: #acbde2;
+	--blank: #181f31;
+	--dot: #35425e;
+	--tool: #222e49;
+	--tool-text: #cddaff;
+	--error: #ff99aa;
+	--theme-icon: var(--misplaced);
+	--progress: var(--line);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+button {
+	font: inherit;
+	cursor: pointer;
+	border: none;
+	background: none;
+	color: inherit;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	transition:
+		transform 0.12s,
+		filter 0.12s;
+}
+button:hover {
+	filter: brightness(0.94);
+}
+button:active {
+	transform: scale(0.96);
+}
+:focus-visible {
+	outline: 3px solid var(--highlight);
+	outline-offset: 2px;
+}
+
+/* Skip link */
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border-width: 0;
+}
+
+.sr-only:focus-visible {
+	position: fixed;
+	top: 8px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 300;
+	width: auto;
+	height: auto;
+	padding: 10px 20px;
+	margin: 0;
+	overflow: visible;
+	clip: auto;
+	white-space: nowrap;
+	border-radius: 999px;
+	background: var(--accent);
+	color: var(--on-accent);
+	font-weight: 700;
+	font-size: 0.9rem;
+	text-decoration: none;
+	box-shadow: 0 4px 16px #204cff33;
+}
+
+@keyframes shake {
+	0%,
+	100% {
+		transform: translateX(0);
+	}
+	10%,
+	30%,
+	50%,
+	70%,
+	90% {
+		transform: translateX(-5px);
+	}
+	20%,
+	40%,
+	60%,
+	80% {
+		transform: translateX(5px);
+	}
+}
+
+@keyframes slide-down {
+	from {
+		transform: translate(-50%, -16px);
+		opacity: 0;
+	}
+	to {
+		transform: translate(-50%, 0);
+		opacity: 1;
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes scale-in {
+	from {
+		transform: scale(0.92) translateY(8px);
+		opacity: 0;
+	}
+	to {
+		transform: scale(1) translateY(0);
+		opacity: 1;
+	}
+}
+
+@keyframes confetti-fall {
+	0% {
+		transform: translateY(-20vh) rotate(0deg);
+		opacity: 1;
+	}
+	100% {
+		transform: translateY(120vh) rotate(720deg);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+#startup {
+	display: grid;
+	place-items: center;
+	min-height: 100dvh;
+	font-weight: 650;
+}

@@ -1,42 +1,44 @@
 # syntax=docker/dockerfile:1.29
 
-FROM node:26-alpine AS builder
+FROM rust:1.99.0-slim-bookworm@sha256:2c3a22f0a5533ea2dd5a16627bc841228151faa2d4de2644ac9987e4a2f1f2fa AS tools
 WORKDIR /app
+RUN rustup target add wasm32-unknown-unknown
+# The CLI and the wasm-bindgen crate use the same schema version.
+ADD --checksum=sha256:9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f \
+    https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz /tmp/bindgen.tar.gz
+RUN tar -xzf /tmp/bindgen.tar.gz -C /usr/local/bin --strip-components=1 \
+    wasm-bindgen-0.2.130-x86_64-unknown-linux-musl/wasm-bindgen
 
-# SvelteKit writes this origin into the canonical and social tags of every
-# page. Left empty, the build still succeeds and those tags point at "/", so
-# the image build stops here instead.
+FROM tools AS test-tools
+RUN rustup component add clippy rustfmt \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends chromium-headless-shell \
+    && rm -rf /var/lib/apt/lists/*
+ENV CHROME=/usr/bin/chromium-headless-shell CHROME_NO_SANDBOX=1
+
+FROM test-tools AS check
+ARG PUBLIC_SITE_URL
+COPY . .
+RUN cargo fetch --locked
+RUN --network=none cargo xtask check && cargo clean
+
+FROM tools AS builder
 ARG PUBLIC_SITE_URL
 RUN test -n "$PUBLIC_SITE_URL" || { echo "PUBLIC_SITE_URL is empty: set it as a build argument" >&2; exit 1; }
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
 COPY . .
-RUN npm run build
+RUN cargo xtask build && cargo clean
 
-# Caddy 2.11.9 links golang.org/x/net v0.60.0 (CVE-2026-78661). This stage builds
-# the builder image's Caddy version with x/net v0.62.0 or newer, and the runner
-# stage checks that it matches the base image's. Remove this stage, and the COPY
-# of /caddy and the `RUN test` below, once
-# `docker run --rm caddy:2-alpine caddy build-info` lists x/net v0.62.0 or newer.
+# Build the stock Caddy command with the x/net override until the official
+# image links v0.62.0 or later. Keep the runner and builder versions together.
 FROM caddy:2-builder-alpine AS caddy-builder
 WORKDIR /src
-COPY <<'EOF' main.go
-package main
-
-import (
-	caddycmd "github.com/caddyserver/caddy/v2/cmd"
-
-	_ "github.com/caddyserver/caddy/v2/modules/standard"
-)
-
-func main() { caddycmd.Main() }
-EOF
-RUN go mod init caddy \
+RUN go mod init server \
   && go mod edit -require=github.com/caddyserver/caddy/v2@${CADDY_VERSION} -require=golang.org/x/net@v0.62.0 \
+  && go mod download github.com/caddyserver/caddy/v2 \
+  && cp "$(go env GOMODCACHE)/github.com/caddyserver/caddy/v2@${CADDY_VERSION}/cmd/caddy/main.go" . \
   && go mod tidy \
   && CGO_ENABLED=0 go build -trimpath -ldflags '-w -s' -tags nobadger,nomysql,nopgx -o /caddy . \
+  && go clean -cache -modcache \
   && setcap cap_net_bind_service=+p /caddy
 
 FROM caddy:2-alpine AS runner
@@ -44,5 +46,6 @@ COPY --from=caddy-builder /caddy /usr/bin/caddy
 RUN test "$(caddy version | cut -d" " -f1)" = "$CADDY_VERSION"
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=builder /app/build /app/build
+RUN caddy validate --config /etc/caddy/Caddyfile
 
 EXPOSE 80

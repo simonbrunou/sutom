@@ -1,4 +1,10 @@
-.git
-node_modules
-.env
-.env.*
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo/config.toml
+!crates
+!xtask
+!data
+!site
+!static
+!Caddyfile

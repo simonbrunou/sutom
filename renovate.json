@@ -4,11 +4,10 @@
 	"platformAutomerge": true,
 	"rebaseWhen": "conflicted",
 	"pin": {
-		"description": "Repeats the top-level rebaseWhen (#286, homelab-stacks#228): Renovate's built-in pin config sets behind-base-branch, which would override it for pin updates, so Renovate's next run after each main move would rebase an unmodified pin PR that fell behind main, and run its CI on the shared runner.",
+		"description": "Avoid rebuilding every pin after unrelated changes to main on the shared runner.",
 		"rebaseWhen": "conflicted"
 	},
 	"lockFileMaintenance": {
-		"description": "Refresh package-lock.json on Renovate's default lockFileMaintenance schedule (#194), so transitive dependencies such as undici pick up fixed releases inside their parents' ranges. OSV vulnerability alerts cover only direct dependencies. The 'Auto-merge low-risk updates' rule automerges these PRs once CI passes.",
 		"enabled": true
 	},
 	"packageRules": [
@@ -18,20 +17,10 @@
 			"automerge": true
 		},
 		{
-			"description": "Auto-merge devDependency minor bumps once CI passes",
-			"matchDepTypes": ["devDependencies"],
-			"matchUpdateTypes": ["minor"],
-			"automerge": true
-		},
-		{
-			"description": "One Node major for CI and production (#168): .nvmrc (the Node that CI's setup-node and railpack both read), the Dockerfile's node image and @types/node move in one PR, so scripts/check-node-pins.sh stays green. config:recommended's group:nodeJs preset sets only a commit message topic, no group name, and does not match the npm package @types/node.",
-			"matchPackageNames": ["node", "@types/node"],
-			"groupName": "Node.js"
-		},
-		{
-			"description": "Hold typescript below 7 (#169): TypeScript 7.0 ships no JavaScript API, and typescript-eslint, svelte-check and @sveltejs/kit call the TypeScript 6 one. Lift this rule once 'npm view <pkg>@latest peerDependencies.typescript' accepts ^7 for all three. The name match is exact, so typescript-eslint and @typescript/* updates still arrive.",
-			"matchPackageNames": ["typescript"],
-			"allowedVersions": "<7"
+			"description": "Check the CLI in the Nix shell and Dockerfile against the Rust bindings.",
+			"matchPackageNames": ["wasm-bindgen", "wasm-bindgen-futures", "js-sys", "web-sys"],
+			"groupName": "WebAssembly bindings",
+			"automerge": false
 		}
 	]
 }

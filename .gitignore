@@ -1,13 +1,16 @@
-node_modules
-.svelte-kit
-build
-dist
+/target/
+/build/
+/.direnv/
+/result
 .env
 .env.*
 !.env.example
-coverage
 *.log
 .DS_Store
+.claude/settings.local.json
 
-.direnv/
-result
+# Existing checkouts can still contain output from the previous toolchain.
+/node_modules/
+/.svelte-kit/
+/coverage/
+/dist/
