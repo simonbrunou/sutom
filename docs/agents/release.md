@@ -7,7 +7,7 @@ Run `cargo xtask check` in the Nix shell. It runs rustfmt, Clippy on the host an
 - `cargo xtask build` writes `build/`. An unset or empty `PUBLIC_SITE_URL` gives relative metadata URLs. For a public build use an HTTP or HTTPS origin, for example `https://sutom.sbrn.eu`.
 - `BASE_PATH` defaults to empty. Try `BASE_PATH=/jeu cargo xtask serve` to preview a prefix. A prefixed deployment needs a host that mounts the output at that path. The production container serves the root.
 - The [Dockerfile](../../Dockerfile) targets Linux x86-64. Its production builder requires a nonempty `PUBLIC_SITE_URL` build argument. The `check` stage fetches the locked crates before running checks with external networking disabled. Chromium runs without its sandbox inside that build stage.
-- For binding upgrades, compare `wasm-bindgen --version` with `cargo tree --locked -p wasm-bindgen --depth 0`. Update the CLI archive and checksum in Docker, the Nix lock and the Rust bindings together. Regenerate `Cargo.lock` with Cargo.
+- For binding upgrades, compare `wasm-bindgen --version` with `cargo tree --locked -p wasm-bindgen --depth 0`. Update the Docker archive and checksum, the `bindgen` URL in `flake.nix` and the Rust bindings together. Run `nix flake lock` to refresh the CLI pin. Regenerate `Cargo.lock` with Cargo.
 
 ## Production
 
