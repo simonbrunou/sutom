@@ -13,7 +13,7 @@ Run `cargo xtask check` in the Nix shell. It runs rustfmt, Clippy on the host an
 
 Coolify must use the Dockerfile build pack on `main` with `PUBLIC_SITE_URL=https://sutom.sbrn.eu`. Keep port 80. The production server runs Caddy. The [Caddyfile](../../Caddyfile) asks caches to revalidate the home page and gives content-addressed assets a one-year lifetime. A missing path returns the French 404 with status 404.
 
-Keep the Caddy dependency override until the official image includes `golang.org/x/net` v0.62.0 or later.
+Keep the Caddy build until the official image links `golang.org/x/net` v0.64.0 or later and `github.com/klauspost/compress` v1.20.2 or later. Check both with `docker run --rm caddy:2-alpine caddy build-info`. Remove the Alpine upgrade separately once the base ships BusyBox 1.37.0-r35 or later and OpenSSL 3.5.10-r0 or later.
 
 ## Test a local image
 

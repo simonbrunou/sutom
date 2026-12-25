@@ -29,12 +29,14 @@ RUN test -n "$PUBLIC_SITE_URL" || { echo "PUBLIC_SITE_URL is empty: set it as a 
 COPY . .
 RUN cargo xtask build && cargo clean
 
-# Build the stock Caddy command with the x/net override until the official
-# image links v0.62.0 or later. Keep the runner and builder versions together.
+# Check the stock image with `docker run --rm caddy:2-alpine caddy build-info`.
+# Once it links x/net v0.64.0 or later and klauspost/compress v1.20.2 or
+# later, remove this stage, the /caddy COPY and the version test below.
 FROM caddy:2-builder-alpine AS caddy-builder
 WORKDIR /src
 RUN go mod init server \
-  && go mod edit -require=github.com/caddyserver/caddy/v2@${CADDY_VERSION} -require=golang.org/x/net@v0.62.0 \
+  && go mod edit -require=github.com/caddyserver/caddy/v2@${CADDY_VERSION} \
+       -require=golang.org/x/net@v0.64.0 -require=github.com/klauspost/compress@v1.20.2 \
   && go mod download github.com/caddyserver/caddy/v2 \
   && cp "$(go env GOMODCACHE)/github.com/caddyserver/caddy/v2@${CADDY_VERSION}/cmd/caddy/main.go" . \
   && go mod tidy \
@@ -43,6 +45,9 @@ RUN go mod init server \
   && setcap cap_net_bind_service=+p /caddy
 
 FROM caddy:2-alpine AS runner
+# Remove this upgrade once the base ships BusyBox 1.37.0-r35 or later
+# and OpenSSL 3.5.10-r0 or later.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 COPY --from=caddy-builder /caddy /usr/bin/caddy
 RUN test "$(caddy version | cut -d" " -f1)" = "$CADDY_VERSION"
 COPY Caddyfile /etc/caddy/Caddyfile
