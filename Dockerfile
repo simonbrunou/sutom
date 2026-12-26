@@ -21,10 +21,10 @@ FROM tools AS builder
 ARG PUBLIC_SITE_URL
 RUN test -n "$PUBLIC_SITE_URL" || { echo "PUBLIC_SITE_URL is empty: set it as a build argument" >&2; exit 1; }
 COPY . .
-RUN cargo xtask build && cargo clean
+RUN cargo fetch --locked
+RUN --network=none cargo xtask build && cargo clean
 
 FROM test-tools AS check
-ARG PUBLIC_SITE_URL
 COPY . .
 RUN cargo fetch --locked
 # Exercise the release files that the runner stage copies. The mount is read-only.

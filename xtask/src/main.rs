@@ -30,7 +30,7 @@ fn main() -> Result<()> {
             println!("{}", preview.url());
             preview.serve();
         }
-        Some("browser") => browser(&args[1..], Site::Rebuild)?,
+        Some("browser") => browser(&args[1..])?,
         Some("replay") => replay::run(&args[1..])?,
         Some("artwork") if args.len() == 1 => run(
             "cargo",
@@ -54,15 +54,19 @@ fn main() -> Result<()> {
 #[derive(Debug, PartialEq, Eq)]
 enum Site {
     Rebuild,
-    Built,
+    Reuse,
 }
 
 fn check_site(options: &[String], index: &Path) -> Result<Site> {
     match options {
         [] => Ok(Site::Rebuild),
         [flag] if flag == "--built" => {
-            ensure!(index.is_file(), "check --built requires build/index.html");
-            Ok(Site::Built)
+            ensure!(
+                index.is_file(),
+                "check --built requires {}",
+                index.display()
+            );
+            Ok(Site::Reuse)
         }
         _ => bail!("{HELP}"),
     }
@@ -99,7 +103,7 @@ fn check(options: &[String]) -> Result<()> {
         ],
     )?;
     run("cargo", &["test", "--locked", "--workspace"])?;
-    browser(&[], site)
+    test_local_site(site, BROWSER_TESTS)
 }
 
 fn run(name: &str, args: &[&str]) -> Result<()> {
@@ -118,21 +122,22 @@ fn execute(mut command: Command, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn browser(options: &[String], site: Site) -> Result<()> {
+const BROWSER_TESTS: &[&str] = &[
+    "test",
+    "--locked",
+    "-p",
+    "xtask",
+    "--features",
+    "browser",
+    "--test",
+    "browser",
+    "--",
+    "--test-threads=1",
+];
+
+fn browser(options: &[String]) -> Result<()> {
     const PORT_ERROR: &str = "expected a port from 1 to 65535 after --port";
-    let mut args = vec![
-        "test",
-        "--locked",
-        "-p",
-        "xtask",
-        "--features",
-        "browser",
-        "--test",
-        "browser",
-        "--",
-        "--test-threads=1",
-    ];
-    let mut cargo = Command::new("cargo");
+    let mut args = BROWSER_TESTS.to_vec();
     match options {
         [arg] if arg == "--list" => {
             args.push("--list");
@@ -142,6 +147,7 @@ fn browser(options: &[String], site: Site) -> Result<()> {
         [flag, port] if flag == "--port" => {
             let port = port.parse::<NonZeroU16>().context(PORT_ERROR)?;
             println!("Testing http://127.0.0.1:{port}/");
+            let mut cargo = Command::new("cargo");
             cargo.env("SUTOM_TEST_PORT", port.to_string());
             return execute(cargo, &args);
         }
@@ -162,12 +168,17 @@ fn browser(options: &[String], site: Site) -> Result<()> {
         }
         _ => bail!("{HELP}"),
     }
+    test_local_site(Site::Rebuild, &args)
+}
+
+fn test_local_site(site: Site, args: &[&str]) -> Result<()> {
     // Only an explicit --port may redirect Chromium away from build/.
+    let mut cargo = Command::new("cargo");
     cargo.env_remove("SUTOM_TEST_PORT");
     if site == Site::Rebuild {
         build::site()?;
     }
-    execute(cargo, &args)
+    execute(cargo, args)
 }
 
 fn check_filter(listing: &str, name: &str) -> Result<()> {
@@ -187,13 +198,22 @@ fn only_an_explicit_built_check_reuses_an_existing_site() {
     let dir = tempfile::tempdir().unwrap();
     let index = dir.path().join("index.html");
     let built = ["--built".into()];
-    assert!(check_site(&built, &index).is_err());
-    assert!(check_site(&built, dir.path()).is_err());
+    assert_eq!(check_site(&[], &index).unwrap(), Site::Rebuild);
+    for missing in [index.as_path(), dir.path()] {
+        assert_eq!(
+            check_site(&built, missing).unwrap_err().to_string(),
+            format!("check --built requires {}", missing.display())
+        );
+    }
     std::fs::write(&index, "<!doctype html>").unwrap();
     assert_eq!(check_site(&[], &index).unwrap(), Site::Rebuild);
-    assert_eq!(check_site(&built, &index).unwrap(), Site::Built);
-    assert!(check_site(&["--build".into()], &index).is_err());
-    assert!(check_site(&["--built".into(), "extra".into()], &index).is_err());
+    assert_eq!(check_site(&built, &index).unwrap(), Site::Reuse);
+    for args in [
+        vec!["--build".into()],
+        vec!["--built".into(), "extra".into()],
+    ] {
+        assert_eq!(check_site(&args, &index).unwrap_err().to_string(), HELP);
+    }
 }
 
 #[test]
@@ -207,14 +227,14 @@ fn focused_checks_require_a_scenario_name_match() {
 
 #[test]
 fn a_missing_port_reports_the_required_value() {
-    let error = browser(&["--port".into()], Site::Rebuild).unwrap_err();
+    let error = browser(&["--port".into()]).unwrap_err();
     assert!(error.to_string().contains("expected a port"), "{error}");
 }
 
 #[test]
 fn an_invalid_browser_target_cannot_silently_run_the_local_suite() {
     for arg in ["0", "65536", "127.0.0.1:8080", "abc", ""] {
-        let error = browser(&["--port".into(), arg.into()], Site::Rebuild).unwrap_err();
+        let error = browser(&["--port".into(), arg.into()]).unwrap_err();
         assert!(error.to_string().contains("expected a port"), "{error}");
     }
 }
