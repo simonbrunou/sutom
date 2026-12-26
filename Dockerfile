@@ -17,17 +17,20 @@ RUN rustup component add clippy rustfmt \
 # Debian's /usr/bin script leaves Chromium running when the test kills the script.
 ENV CHROME=/usr/lib/chromium/chromium-headless-shell CHROME_NO_SANDBOX=1
 
-FROM test-tools AS check
-ARG PUBLIC_SITE_URL
-COPY . .
-RUN cargo fetch --locked
-RUN --network=none cargo xtask check && cargo clean
-
 FROM tools AS builder
 ARG PUBLIC_SITE_URL
 RUN test -n "$PUBLIC_SITE_URL" || { echo "PUBLIC_SITE_URL is empty: set it as a build argument" >&2; exit 1; }
 COPY . .
 RUN cargo xtask build && cargo clean
+
+FROM test-tools AS check
+ARG PUBLIC_SITE_URL
+COPY . .
+RUN cargo fetch --locked
+# Exercise the release files that the runner stage copies. The mount is read-only.
+RUN --network=none \
+    --mount=type=bind,from=builder,source=/app/build,target=/app/build \
+    cargo xtask check --built && cargo clean
 
 # Check the stock image with `docker run --rm caddy:2-alpine caddy build-info`.
 # Once it links x/net v0.64.0 or later and klauspost/compress v1.20.2 or

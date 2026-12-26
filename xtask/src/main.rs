@@ -15,7 +15,8 @@ Run from the checkout with cargo xtask <command>
   browser [FILTER]        Build and run Chromium scenarios, use --list for names
   browser --port PORT     Run the suite against a site already on 127.0.0.1
   artwork                 Render the icons and social card into target/artwork/
-  check                   Run the code and browser checks used by CI";
+  check                   Build the site and run all checks
+  check --built           Run all checks against build/ supplied by Docker";
 
 fn main() -> Result<()> {
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())?;
@@ -29,7 +30,7 @@ fn main() -> Result<()> {
             println!("{}", preview.url());
             preview.serve();
         }
-        Some("browser") => browser(&args[1..])?,
+        Some("browser") => browser(&args[1..], Site::Rebuild)?,
         Some("replay") => replay::run(&args[1..])?,
         Some("artwork") if args.len() == 1 => run(
             "cargo",
@@ -44,13 +45,31 @@ fn main() -> Result<()> {
                 "artwork",
             ],
         )?,
-        Some("check") if args.len() == 1 => check()?,
+        Some("check") => check(&args[1..])?,
         _ => bail!("{HELP}"),
     }
     Ok(())
 }
 
-fn check() -> Result<()> {
+#[derive(Debug, PartialEq, Eq)]
+enum Site {
+    Rebuild,
+    Built,
+}
+
+fn check_site(options: &[String], index: &Path) -> Result<Site> {
+    match options {
+        [] => Ok(Site::Rebuild),
+        [flag] if flag == "--built" => {
+            ensure!(index.is_file(), "check --built requires build/index.html");
+            Ok(Site::Built)
+        }
+        _ => bail!("{HELP}"),
+    }
+}
+
+fn check(options: &[String]) -> Result<()> {
+    let site = check_site(options, Path::new("build/index.html"))?;
     run("cargo", &["fmt", "--all", "--check"])?;
     run(
         "cargo",
@@ -80,7 +99,7 @@ fn check() -> Result<()> {
         ],
     )?;
     run("cargo", &["test", "--locked", "--workspace"])?;
-    browser(&[])
+    browser(&[], site)
 }
 
 fn run(name: &str, args: &[&str]) -> Result<()> {
@@ -99,7 +118,7 @@ fn execute(mut command: Command, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn browser(options: &[String]) -> Result<()> {
+fn browser(options: &[String], site: Site) -> Result<()> {
     const PORT_ERROR: &str = "expected a port from 1 to 65535 after --port";
     let mut args = vec![
         "test",
@@ -143,9 +162,11 @@ fn browser(options: &[String]) -> Result<()> {
         }
         _ => bail!("{HELP}"),
     }
-    // A normal check must always exercise the site it builds.
+    // Only an explicit --port may redirect Chromium away from build/.
     cargo.env_remove("SUTOM_TEST_PORT");
-    build::site()?;
+    if site == Site::Rebuild {
+        build::site()?;
+    }
     execute(cargo, &args)
 }
 
@@ -162,6 +183,20 @@ fn check_filter(listing: &str, name: &str) -> Result<()> {
 }
 
 #[test]
+fn only_an_explicit_built_check_reuses_an_existing_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = dir.path().join("index.html");
+    let built = ["--built".into()];
+    assert!(check_site(&built, &index).is_err());
+    assert!(check_site(&built, dir.path()).is_err());
+    std::fs::write(&index, "<!doctype html>").unwrap();
+    assert_eq!(check_site(&[], &index).unwrap(), Site::Rebuild);
+    assert_eq!(check_site(&built, &index).unwrap(), Site::Built);
+    assert!(check_site(&["--build".into()], &index).is_err());
+    assert!(check_site(&["--built".into(), "extra".into()], &index).is_err());
+}
+
+#[test]
 fn focused_checks_require_a_scenario_name_match() {
     let list = "browser::controls::skip_link: test\n\n1 test, 0 benchmarks";
     assert!(check_filter(list, "skip_link").is_ok());
@@ -172,14 +207,14 @@ fn focused_checks_require_a_scenario_name_match() {
 
 #[test]
 fn a_missing_port_reports_the_required_value() {
-    let error = browser(&["--port".into()]).unwrap_err();
+    let error = browser(&["--port".into()], Site::Rebuild).unwrap_err();
     assert!(error.to_string().contains("expected a port"), "{error}");
 }
 
 #[test]
 fn an_invalid_browser_target_cannot_silently_run_the_local_suite() {
     for arg in ["0", "65536", "127.0.0.1:8080", "abc", ""] {
-        let error = browser(&["--port".into(), arg.into()]).unwrap_err();
+        let error = browser(&["--port".into(), arg.into()], Site::Rebuild).unwrap_err();
         assert!(error.to_string().contains("expected a port"), "{error}");
     }
 }
