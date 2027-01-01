@@ -4,10 +4,10 @@ FROM rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614
 WORKDIR /app
 RUN rustup target add wasm32-unknown-unknown
 # The CLI and the wasm-bindgen crate use the same schema version.
-ADD --checksum=sha256:98086fb6ceb07d67906c476c7d1ea86fa1a0c6b8ccf5d1023acdaf7088fec862 \
-    https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz /tmp/bindgen.tar.gz
+ADD --checksum=sha256:b541dbefbab6f8aa68dd86bc0f52a3877bd5ef042bc851639616536ead9bc630 \
+    https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz /tmp/bindgen.tar.gz
 RUN tar -xzf /tmp/bindgen.tar.gz -C /usr/local/bin --strip-components=1 \
-    wasm-bindgen-0.2.131-x86_64-unknown-linux-musl/wasm-bindgen
+    wasm-bindgen-0.2.132-x86_64-unknown-linux-musl/wasm-bindgen
 
 FROM tools AS test-tools
 RUN rustup component add clippy rustfmt \
