@@ -3,14 +3,14 @@
     "bindgen": {
       "flake": false,
       "locked": {
-        "lastModified": 1798143481,
-        "narHash": "sha256-xvng/zTw4cIu5QWVrRNmifijpZYj+MGTkyhI4y03MbM=",
+        "lastModified": 1798687265,
+        "narHash": "sha256-oN3Mm7OJ+6F1AEu911ESFa4289UvR+WAWaugtvaEkqw=",
         "type": "tarball",
-        "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz"
+        "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz"
+        "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz"
       }
     },
     "nixpkgs": {

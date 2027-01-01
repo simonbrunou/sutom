@@ -4,7 +4,7 @@
 
   # Use the same release as Docker while nixpkgs ships 0.2.130.
   inputs.bindgen = {
-    url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz";
+    url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz";
     flake = false;
   };
 
